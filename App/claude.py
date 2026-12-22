@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Claude's remote control for the running editor. Usage:
-  claude.py state | frame T | sheet MEDIA [START END COUNT] | silences MEDIA | transcribe MEDIA | words MEDIA
+  claude.py state | frame T [T...] | review | design CLIP | shots MEDIA | beats MEDIA | sheet MEDIA [START END COUNT] | silences MEDIA | transcribe MEDIA | words MEDIA
   claude.py watch_reel LINK, then: reel LINK (repeat until status is ready)
   claude.py auto_captions [WORDS_PER_CAPTION] | export
   claude.py do "short note shown to the person" < ops.json      (a JSON list of edits)
@@ -54,12 +54,12 @@ def main():
     if a[0] == "do":
         req.update(ops=json.load(sys.stdin), note=" ".join(a[1:]))
     elif a[0] == "frame":
-        req["t"] = float(a[1])
+        req["t"] = [float(x) for x in a[1:]]
     elif a[0] == "auto_captions":
         req["per"] = int(a[1]) if len(a) > 1 else 4
     elif a[0] == "watch_reel":
         req["url"] = a[1]
-    elif a[0] == "reel":
+    elif a[0] in ("reel", "design"):
         req["id"] = a[1]
     elif len(a) > 1:
         req["media"] = a[1]
@@ -67,7 +67,7 @@ def main():
             req.update(start=float(a[2]), end=float(a[3]), count=int(a[4]) if len(a) > 4 else 20)
     if a[0] in ("do", "auto_captions") and base is None:
         sys.exit("Read the state first.")
-    r = ask(req)
+    r = ask(req, 900)
     if a[0] == "state" and r.get("ok"):
         # A different project than last time: its revision numbers are unrelated.
         if seen.exists() and seen.read_text(encoding="utf8").rpartition("|")[0] != r["name"]:

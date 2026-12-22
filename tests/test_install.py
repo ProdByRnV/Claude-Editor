@@ -41,7 +41,7 @@ def use(name, **a):
 assert rpc("server/discover")["error"]["code"] == -32601
 r = rpc("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t", "version": "1"}})["result"]
 assert r["protocolVersion"] == "2025-06-18" and "cut_range" in r["instructions"]
-assert len(rpc("tools/list")["result"]["tools"]) == 12
+assert len(rpc("tools/list")["result"]["tools"]) == 16
 assert "isn't open" in use("get_timeline")[0]["error"]
 print("open:", use("open_editor")[0])
 assert "first" in use("edit_timeline", note="x", ops=[])[0]["error"]
@@ -56,7 +56,7 @@ d, _r = use("edit_timeline", note="Test cut", ops=[{"op": "add", "media": m["Sou
                                                  {"op": "caption", "text": "It's working", "start": 0, "dur": 2}])
 assert d["ok"] and d["length"] == 4, d
 assert "Source folder" in use("edit_timeline", note="x", ops=[{"op": "add", "media": m["References"]}])[0]["error"]
-for name, a in (("look_at_frame", {"time": 1}), ("look_at_media", {"media": m["Source"]}), ("look_at_media", {"media": m["References"]})):
+for name, a in (("look_at_edit", {"times": [1]}), ("look_at_media", {"media": m["Source"]}), ("look_at_media", {"media": m["References"]})):
     d, r = use(name, **a)
     assert d["ok"] and r["content"][1]["type"] == "image" and len(r["content"][1]["data"]) > 2000, d
 d, _r = use("export_video")

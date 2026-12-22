@@ -1,0 +1,128 @@
+[
+ {
+  "file": "cormorant-garamond-500.ttf",
+  "family": "Cormorant Garamond",
+  "weight": 500,
+  "style": "normal",
+  "ass": "Cormorant Garamond Light Medium"
+ },
+ {
+  "file": "cormorant-garamond-500i.ttf",
+  "family": "Cormorant Garamond",
+  "weight": 500,
+  "style": "italic",
+  "ass": "Cormorant Garamond Light Medium"
+ },
+ {
+  "file": "italiana-400.ttf",
+  "family": "Italiana",
+  "weight": 400,
+  "style": "normal",
+  "ass": "Italiana"
+ },
+ {
+  "file": "marcellus-400.ttf",
+  "family": "Marcellus",
+  "weight": 400,
+  "style": "normal",
+  "ass": "Marcellus"
+ },
+ {
+  "file": "cinzel-500.ttf",
+  "family": "Cinzel",
+  "weight": 500,
+  "style": "normal",
+  "ass": "Cinzel Medium"
+ },
+ {
+  "file": "playfair-display-500.ttf",
+  "family": "Playfair Display",
+  "weight": 500,
+  "style": "normal",
+  "ass": "Playfair Display Medium"
+ },
+ {
+  "file": "playfair-display-500i.ttf",
+  "family": "Playfair Display",
+  "weight": 500,
+  "style": "italic",
+  "ass": "Playfair Display Medium"
+ },
+ {
+  "file": "dm-serif-display-400.ttf",
+  "family": "DM Serif Display",
+  "weight": 400,
+  "style": "normal",
+  "ass": "DM Serif Display"
+ },
+ {
+  "file": "fraunces-600.ttf",
+  "family": "Fraunces",
+  "weight": 600,
+  "style": "normal",
+  "ass": "Fraunces SemiBold"
+ },
+ {
+  "file": "great-vibes-400.ttf",
+  "family": "Great Vibes",
+  "weight": 400,
+  "style": "normal",
+  "ass": "Great Vibes"
+ },
+ {
+  "file": "jost-400.ttf",
+  "family": "Jost",
+  "weight": 400,
+  "style": "normal",
+  "ass": "Jost"
+ },
+ {
+  "file": "jost-600.ttf",
+  "family": "Jost",
+  "weight": 600,
+  "style": "normal",
+  "ass": "Jost SemiBold"
+ },
+ {
+  "file": "poppins-500.ttf",
+  "family": "Poppins",
+  "weight": 500,
+  "style": "normal",
+  "ass": "Poppins Medium"
+ },
+ {
+  "file": "poppins-700.ttf",
+  "family": "Poppins",
+  "weight": 700,
+  "style": "normal",
+  "ass": "Poppins"
+ },
+ {
+  "file": "anton-400.ttf",
+  "family": "Anton",
+  "weight": 400,
+  "style": "normal",
+  "ass": "Anton"
+ },
+ {
+  "file": "tiro-devanagari-hindi-400.ttf",
+  "family": "Tiro Devanagari Hindi",
+  "weight": 400,
+  "style": "normal",
+  "ass": "Tiro Devanagari Hindi"
+ },
+ {
+  "file": "hind-400.ttf",
+  "family": "Hind",
+  "weight": 400,
+  "style": "normal",
+  "ass": "Hind"
+ },
+ {
+  "file": "hind-600.ttf",
+  "family": "Hind",
+  "weight": 600,
+  "style": "normal",
+  "ass": "Hind SemiBold"
+ }
+]

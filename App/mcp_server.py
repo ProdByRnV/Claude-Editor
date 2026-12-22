@@ -37,7 +37,13 @@ TOOLS = [
           "ops": {"type": "array", "items": OBJ, "description": "List of edits, as described in the server instructions"}}, ["note", "ops"], {"destructiveHint": False}),
     tool("look_at_media", "Look at a file", "Contact sheet of a video or image, from Source or References.",
          {**MEDIA, "start": NUM, "end": NUM, "count": {**NUM, "description": "Pictures, up to 40"}}, ["media"], LOOK),
-    tool("look_at_frame", "Look at the edit", "The finished picture at one moment on the timeline, in seconds.", {"time": NUM}, ["time"], LOOK),
+    tool("find_good_shots", "Find good shots", "Scores a video for sharpness and camera movement. `best` lists the sharpest, calmest moments (start and dur in seconds of the file; sharp and move out of 100). "
+         "every_half_second is [time, sharpness, movement, brightness].", MEDIA, ["media"], LOOK),
+    tool("look_at_edit", "Look at the edit", "The finished picture at one or more moments on the timeline, exactly as it will export. One time gives a full-size frame; several (up to 20) give a sheet for "
+         "comparing shots and checking movement. Waits while shots are being finished.", {"times": {"type": "array", "items": NUM, "description": "Timeline seconds"}}, ["times"], LOOK),
+    tool("review_edit", "Review the edit", "Finds weak spots: blurry or shaky shots, soft enlargements, repeats, gaps, text that is cut off or too small, cuts off the beat. Use it before saying an edit is done.", hints=LOOK),
+    tool("get_design", "Read a design", "The HTML of a design on the timeline, so you can revise it.", {"id": STR}, ["id"], LOOK),
+    tool("find_beats", "Find the beat", "Tempo and beat times, with strengths, of music or sound in Source.", MEDIA, ["media"], LOOK),
     tool("watch_reel", "Watch a reel", "Watch a public Instagram reel from its link, as a style reference. Plays it once in a hidden browser, so it takes about as long as the "
          "reel, then returns stills in order plus cut times, shot lengths and rhythm. Use only links the person gives you. Reel footage and music never go in the video.",
          {"url": STR}, ["url"], {"readOnlyHint": True, "openWorldHint": True}),
@@ -107,8 +113,14 @@ def call(name, a):
         return ask({**req, "type": "do", "ops": a["ops"], "note": a["note"]})
     if name == "look_at_media":
         return ask({"type": "sheet", **{k: a.get(k) for k in ("media", "start", "end", "count")}})
-    if name == "look_at_frame":
-        return ask({"type": "frame", "t": a["time"]})
+    if name == "look_at_edit":
+        return ask({"type": "frame", "t": a["times"]}, 900)
+    if name == "review_edit":
+        return ask({"type": "review"}, 900)
+    if name in ("find_good_shots", "find_beats"):
+        return ask({"type": {"find_good_shots": "shots", "find_beats": "beats"}[name], "media": a["media"]})
+    if name == "get_design":
+        return ask({"type": "design", "id": a["id"]})
     if name == "watch_reel":
         r = ask({"type": "watch_reel", "url": a["url"]})
         for _ in range(100):
@@ -157,7 +169,7 @@ def run_tool(p):
 
 def guide():
     return ("Claude Editor is a video editor on this computer whose timeline the person and you edit together. Start with get_timeline "
-            "(open_editor first if it isn't open), look at footage and References, edit, then check with look_at_frame.\n\n"
+            "(open_editor first if it isn't open), look at footage and References, edit, then check with look_at_edit and review_edit.\n\n"
             + (APP / "HOW CLAUDE EDITS.md").read_text(encoding="utf8").split("<!-- guide -->")[1])
 
 

@@ -18,8 +18,20 @@ HIDE = 0x08000000 if NT else 0
 LOW = HIDE | (0x00004000 if NT else 0)
 
 
+FONTS = json.loads((Path(__file__).parent / "fonts" / "fonts.json").read_text(encoding="utf8"))
+
+
 class Cancelled(Exception):
     pass
+
+
+def tempo(s):
+    out = ""
+    while s < .5:
+        out, s = out + "atempo=0.5,", s / .5
+    while s > 2:
+        out, s = out + "atempo=2,", s / 2
+    return out + (f"atempo={s:.4f}," if abs(s - 1) > 1e-3 else "")
 
 
 def f(x):
@@ -33,7 +45,7 @@ class Media:
         exe = Path(__file__).parent / "bin" / ("ffmpeg.exe" if NT else "ffmpeg")
         self.ff = str(exe) if exe.exists() else (shutil.which("ffmpeg") or "ffmpeg")
         self.items, self.sizes, self.lock = {}, {}, threading.Lock()
-        self.encoder = None
+        self.encoder = self.studio = None
         self.has_zscale = " zscale " in self.run(["-filters"], check=False)[0].decode("utf8", "replace")
 
     def run(self, args, check=True, cwd=None, low=False):
@@ -108,6 +120,7 @@ class Media:
             if rot and round(abs(float(rot[1]))) % 180 == 90:
                 w, h = h, w
             fps = re.search(r"([\d.]+) fps", v)
+            info["tagged"] = bool(re.search(r"yuv\w*\([^)]*(bt709|bt2020|smpte170m|bt470)", v))
             info.update(width=w, height=h, fps=float(fps[1]) if fps else 30)
         elif m["kind"] in ("video", "image"):
             if not info["has_audio"]:
@@ -222,9 +235,10 @@ class Media:
                 rows.append(f"Dialogue: 0,{ts(k['start'] - a)},{ts(k['start'] + k['dur'] - a)},C,,0,0,0,,{t}")
         if not rows:
             return None
+        face = next((x["ass"] for x in FONTS if x["family"] == cap["font"] and x["style"] == "normal"), "Arial")
         return (f"[Script Info]\nScriptType: v4.00+\nPlayResX: {W}\nPlayResY: {H}\nWrapStyle: 0\nScaledBorderAndShadow: yes\n\n[V4+ Styles]\n"
                 "Format: Name,Fontname,Fontsize,PrimaryColour,OutlineColour,BackColour,Bold,BorderStyle,Outline,Shadow,Alignment,MarginL,MarginR,MarginV\n"
-                f"Style: C,Arial,{size * 1.12:.1f},{col},&H00000000,&H00000000,-1,1,{size * .07:.1f},0,2,{W * .06:.0f},{W * .06:.0f},{H * (100 - cap['pos']) / 100:.0f}\n\n"
+                f"Style: C,{face},{size * 1.12:.1f},{col},&H00000000,&H90000000,{-1 if face == 'Arial' else 0},1,{size * .07 if cap['outline'] else 0:.1f},{0 if cap['outline'] else size * .03:.1f},2,{W * .06:.0f},{W * .06:.0f},{H * (100 - cap['pos']) / 100:.0f}\n\n"
                 "[Events]\nFormat: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text\n" + "\n".join(rows) + "\n")
 
     def graph(self, p, a, frames, work, tag):
@@ -234,23 +248,58 @@ class Media:
         dur = frames / fps
         args = ["-f", "lavfi", "-i", f"color=c=black:s={W}x{H}:r={fps}:d={f(dur)}"]
         chain, last, n = [], "0:v", 0
-        for track in ("V1", "V2"):
+        for track in ("V1", "V2", "V3", "V4", "G1"):
             for c in p["clips"].values():
                 if c["track"] != track or c["start"] > a + .4 / fps or c["start"] + c["dur"] < a + .6 / fps:
                     continue
-                m = self.items.get(c["media"])
-                if not m:
-                    raise RuntimeError("A clip's file is missing from the Source folder")
                 n += 1
                 off = max(0, a - c["start"])
-                if m["kind"] == "image":
-                    args += ["-loop", 1, "-framerate", fps, "-t", f(dur), "-i", self.src(m)]
+                fades = c["fade_in"] or c["fade_out"]
+                done = self.studio.ready(p, c) if self.studio else None
+                if track == "G1":
+                    if not done:
+                        raise RuntimeError(f"The design {c['name']} isn't ready")
+                    args += ["-c:v", "libvpx-vp9", "-ss", f(c.get("skip", 0) + off), "-t", f(dur + 1), "-i", done]
+                    fl, x, y, clear = f"[{n}:v]fps={fps}:start_time=0,scale={W}:{H}:flags=bicubic,setsar=1", "0", "0", True
+                    c = {**c, "opacity": 1}
                 else:
-                    args += ["-ss", f(c["in"] + off), "-t", f(dur + 1), "-i", self.src(m)]
-                r = (max if c["fit"] == "cover" else min)(W / m["width"], H / m["height"]) * c["scale"]
-                w, h = max(2, round(m["width"] * r / 2) * 2), max(2, round(m["height"] * r / 2) * 2)
-                fl = f"[{n}:v]{self.tone(m)}fps={fps}:start_time=0,scale={w}:{h}:flags=bicubic,setsar=1"
-                if c["fade_in"] or c["fade_out"] or c["opacity"] < 1 or "png" in m["name"].lower()[-4:] or m["name"].lower().endswith("webp"):
+                    m = self.items.get(c["media"])
+                    if not m:
+                        raise RuntimeError("A clip's file is missing from the Source folder")
+                    clear = not done and m["name"].lower().endswith((".png", ".webp"))
+                    if done:
+                        args += ["-ss", f(off), "-t", f(dur + 1), "-i", done]
+                        fl = f"[{n}:v]fps={fps}:start_time=0"
+                    elif m["kind"] == "image":
+                        args += ["-loop", 1, "-framerate", fps, "-t", f(dur), "-i", self.src(m)]
+                        fl = f"[{n}:v]fps={fps}:start_time=0"
+                    else:
+                        args += ["-ss", f(c["in"] + off * c["speed"]), "-t", f((dur + 1) * c["speed"]), "-i", self.src(m)]
+                        fl = f"[{n}:v]{self.tone(m)}" + (f"setpts=(PTS-STARTPTS)/{c['speed']}," if c["speed"] != 1 else "") + f"fps={fps}:start_time=0"
+                    bx, by, bw, bh = [round(v * k) for v, k in zip(c["box"] or [0, 0, 1, 1], (W, H, W, H))]
+                    r = (max if c["fit"] == "cover" else min)(bw / m["width"], bh / m["height"]) * c["scale"]
+                    w, h = max(2, round(m["width"] * r / 2) * 2), max(2, round(m["height"] * r / 2) * 2)
+                    fl += f",scale={w}:{h}:flags=lanczos" + (":out_color_matrix=bt709:out_range=tv" if m["kind"] == "image" and not done else "") + ",setsar=1"
+                    if c["box"]:
+                        cw, ch = min(w, bw), min(h, bh)
+                        cx, cy = min(w - cw, max(0, (w - cw) / 2 - c["x"] * bw)), min(h - ch, max(0, (h - ch) / 2 - c["y"] * bh))
+                        fl += f",crop={cw}:{ch}:{cx:.0f}:{cy:.0f}:exact=1"
+                        x, y = str(bx + round((bw - cw) / 2)), str(by + round((bh - ch) / 2))
+                    else:
+                        # a picture that covers the frame can be shifted, but never far enough to show black
+                        x, y = (str(round(min(0, max(full - size, v)))) if c["fit"] == "cover" and size >= full else str(round(v))
+                                for full, size, v in ((W, w, (W - w) / 2 + c["x"] * W), (H, h, (H - h) / 2 + c["y"] * H)))
+                    T = f"(t+{f(off)})"
+                    for key, rate in (("enter", f"pow(1-min({T}/{{d}},1),4)"), ("exit", f"pow(max(0,min(1,({T}-{f(c['dur'])}+{{d}})/{{d}})),3)")):
+                        v = c.get(key)
+                        if v:
+                            k = rate.format(d=f(min(v["dur"], c["dur"])))
+                            move = f"{'-' if v['from'] in ('left', 'top') else '+'}{'W' if v['from'] in ('left', 'right') else 'H'}*{k}"
+                            if v["from"] in ("left", "right"):
+                                x += move
+                            else:
+                                y += move
+                if clear or fades or c["opacity"] < 1:
                     fl += f",format=yuva420p,setpts=PTS+{f(off)}/TB"
                     if c["fade_in"]:
                         fl += f",fade=t=in:st=0:d={f(c['fade_in'])}:alpha=1"
@@ -260,21 +309,46 @@ class Media:
                         fl += f",colorchannelmixer=aa={c['opacity']}"
                     fl += f",setpts=PTS-{f(off)}/TB"
                 chain.append(fl + f"[l{n}]")
-                chain.append(f"[{last}][l{n}]overlay=x=(W-w)/2+{c['x']}*W:y=(H-h)/2+{c['y']}*H:eof_action=repeat[o{n}]")
+                chain.append(f"[{last}][l{n}]overlay=x='{x}':y='{y}':eof_action=repeat[o{n}]")
                 last = f"o{n}"
         ass = self.ass(p, a, a + dur)
         tail = "format=yuv420p"
         if ass:
+            fonts = Path(work) / "fonts"
+            if not fonts.exists():
+                fonts.mkdir()
+                for t in (Path(__file__).parent / "fonts").glob("*.ttf"):
+                    shutil.copy(t, fonts)
             (Path(work) / f"{tag}.ass").write_text(ass, encoding="utf8")
-            tail = f"ass={tag}.ass," + tail
+            tail = f"ass={tag}.ass:fontsdir=fonts," + tail
         chain.append(f"[{last}]{tail}[out]")
         return args + ["-filter_complex", ";".join(chain), "-map", "[out]"]
 
-    def frame(self, p, t, out, work):
+    def look(self, p, times, out, work):
+        """One picture of the finished edit, or a sheet of several."""
+        if len(times) == 1:
+            return self.frame(p, times[0], out, work, 1080)
+        tmp = Path(work) / f"set-{Path(out).stem}"
+        tmp.mkdir()
+        try:
+            for i, t in enumerate(times):
+                self.frame(p, t, tmp / f"{i:02}.jpg", tmp, 640)
+            wide = p["settings"]["width"] > p["settings"]["height"]
+            cols = min(3 if wide else 5, len(times))
+            self.run(["-y", "-framerate", 1, "-i", tmp / "%02d.jpg", "-vf", f"scale={480 if wide else 320}:-2,tile={cols}x{-(-len(times) // cols)}:padding=6", "-frames:v", 1, "-q:v", 3, out])
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def frame(self, p, t, out, work, widest=1920):
         fps = p["settings"]["fps"]
         a = round(t * fps) / fps
         tag = Path(out).stem
-        self.run([*(["-y"]), *self.graph(p, a, 1, work, tag), "-frames:v", 1, "-q:v", 3, out], cwd=work)
+        self.run([*(["-y"]), *self.graph(p, a, 1, work, tag), "-frames:v", 1, "-q:v", 2, "-s", self.small(p, widest), out], cwd=work)
+
+    def small(self, p, widest):
+        w, h = p["settings"]["width"], p["settings"]["height"]
+        k = min(1, widest / w)
+        return f"{round(w * k / 2) * 2}x{round(h * k / 2) * 2}"
 
     def pick_encoder(self):
         """Use Intel's hardware encoder when it really works on this machine."""
@@ -305,7 +379,7 @@ class Media:
         total = max(fr(c["start"] + c["dur"]) for c in clips)
         cuts = {0, total}
         for c in clips:
-            if c["track"][0] == "V":
+            if c["track"][0] in "VG":
                 cuts |= {fr(c["start"]), fr(c["start"] + c["dur"])}
         cuts = sorted(cuts)
         q = (["-c:v", "h264_qsv", "-global_quality", 20, "-preset", "medium", "-pix_fmt", "nv12"] if enc == "h264_qsv"
@@ -355,7 +429,7 @@ class Media:
 
     def mix(self, clips, work, cancelled):
         """Mix in groups of 20 so long timelines don't open hundreds of files at once."""
-        s = [c for c in clips if c["track"] != "C1" and c["volume"] > 0 and self.items.get(c["media"], {}).get("has_audio")]
+        s = [c for c in clips if c["track"] not in ("C1", "G1") and c["volume"] > 0 and self.items.get(c["media"], {}).get("has_audio")]
         s.sort(key=lambda c: (c["track"], c["start"]))
         parts = []
         for g in range(0, len(s), 20):
@@ -365,9 +439,9 @@ class Media:
             t0 = min(c["start"] for c in grp)
             args, chain = [], []
             for i, c in enumerate(grp):
-                args += ["-ss", f(c["in"]), "-t", f(c["dur"]), "-i", self.src(self.items[c["media"]])]
+                args += ["-ss", f(c["in"]), "-t", f(c["dur"] * c["speed"]), "-i", self.src(self.items[c["media"]])]
                 fi, fo = max(.008, c["fade_in"]), max(.008, c["fade_out"])      # tiny fades stop clicks at cuts
-                chain.append(f"[{i}:a:0]aresample=48000:first_pts=0,aformat=sample_fmts=fltp:channel_layouts=stereo,volume={c['volume']},"
+                chain.append(f"[{i}:a:0]aresample=48000:first_pts=0,aformat=sample_fmts=fltp:channel_layouts=stereo,volume={c['volume']},{tempo(c['speed'])}"
                              f"afade=t=in:d={f(fi)},afade=t=out:st={f(max(0, c['dur'] - fo))}:d={f(fo)},"
                              f"adelay={round((c['start'] - t0) * 48000)}S:all=1[a{i}]")
             chain.append("".join(f"[a{i}]" for i in range(len(grp))) + f"amix=inputs={len(grp)}:normalize=0:dropout_transition=0[m]")

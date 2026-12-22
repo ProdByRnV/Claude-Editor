@@ -21,6 +21,7 @@
   <span class="grow"></span>
   <span id="exportnote" role="status"></span>
   <button id="cancel" hidden>Cancel</button>
+  <button id="brand">Brand</button>
   <button id="openout">Open Output</button>
   <button id="export" class="main">Export video</button>
   <button id="chattoggle" aria-expanded="true">Hide chat</button>
@@ -63,7 +64,7 @@
 </div>
 </div>
 <aside id="chat" aria-label="Chat with Claude">
-  <div class="chathead"><strong>Claude</strong><small id="chatacct"></small><span class="grow"></span><button id="chatnew">New chat</button></div>
+  <div class="chathead"><strong>Claude</strong><small id="chatacct"></small><span class="grow"></span><select id="chatmodel" aria-label="Claude model"><option value="opus">Best</option><option value="sonnet">Faster</option><option value="default">My default</option></select><button id="chatnew">New chat</button></div>
   <div id="chatlog" role="log"></div>
   <div id="chatdoing" role="status" hidden></div>
   <form id="chatform">

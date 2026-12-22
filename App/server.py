@@ -18,6 +18,7 @@ import engine
 from chat import Chat
 from media import EXT, HIDE, NT, Cancelled, Media
 from reels import Reels
+from studio import FONTS, Studio
 
 APP = Path(__file__).resolve().parent
 ROOT = Path(os.environ.get("EDITOR_ROOT") or APP.parent)
@@ -76,6 +77,7 @@ class Editor:
         self.media = Media(ROOT, DATA, self.push)
         self.chat = Chat(DATA, self.push_chat)
         self.reels = Reels(DATA, self.media, self.push)
+        self.studio = self.media.studio = Studio(DATA, self.media, self.push, lambda: self.p.d)
         cur = DATA / "current.txt"
         name = cur.read_text(encoding="utf8").strip() if cur.exists() else ""
         self.load(name if name and self.path(name).exists() else None)
@@ -91,7 +93,7 @@ class Editor:
         return name
 
     def load(self, name):
-        data = engine.blank("My first edit") if name is None else json.loads(self.path(name).read_text(encoding="utf8"))
+        data = engine.blank("My first edit") if name is None else engine.upgrade(json.loads(self.path(name).read_text(encoding="utf8")))
         self.chat.open(data["name"])
         self.p = engine.Project(data)
         self.save()
@@ -130,12 +132,13 @@ class Editor:
             undo = {w: {"undo": next((e["label"] for e in reversed(d["history"]) if e["author"] == w and not e["undone"]), None),
                         "redo": next((e["label"] for e in sorted(d["history"], key=lambda e: -e["undone"]) if e["author"] == w and e["undone"]), None)}
                     for w in ("you", "claude")}
-            media = [{k: v for k, v in m.items() if k not in ("sig", "path")} | {"transcript": self.media.file(m, ".words").exists()}
+            media = [{k: v for k, v in m.items() if k not in ("sig", "path")} | {"transcript": self.media.file(m, ".words").exists(), "scanned": self.media.file(m, ".shots").exists()}
                      for m in list(self.media.items.values())]
             return {"name": d["name"], "rev": d["rev"], "settings": d["settings"], "clips": d["clips"], "locks": d["locks"],
                     "length": self.p.length(), "log": d["log"][-60:], "undo": undo, "claude": self.claude, "export": self.export,
                     "speech": self.speech | {"installed": self.speech_python().exists()},
-                    "reels": self.reels.state(), "media": sorted(media, key=lambda m: m["name"].lower()),
+                    "reels": self.reels.state(), "prepared": self.studio.status(d), "studio": {"setup": self.studio.setup, "note": self.studio.note},
+                    "brand": {k: v for k, v in self.studio.brand().items() if k != "logo"} | {"has_logo": bool(self.studio.brand().get("logo"))}, "fonts": list(dict.fromkeys(f["family"] for f in FONTS)), "media": sorted(media, key=lambda m: m["name"].lower()),
                     "projects": sorted(p.stem for p in (DATA / "projects").glob("*.json"))}
 
     def push(self):
@@ -151,6 +154,8 @@ class Editor:
             c.put("chat", s)
 
     def edit(self, who, op, base=None):
+        if op.get("op") == "design":
+            op = {**{k: v for k, v in op.items() if k != "html"}, "design": self.studio.keep_design(op.get("html"))}
         with self.lock:
             now = time.time()
             kind = op.get("op")
@@ -188,7 +193,15 @@ class Editor:
 
         def work():
             try:
-                self.media.export(snap, ROOT / "Output" / name, tick, lambda: self.cancel, loud)
+                self.studio.retry()
+                self.export["stage"] = "Preparing shots"
+                bad = self.studio.wait(snap, snap["clips"].values(), 6 * 3600, lambda x: tick(x * .5), lambda: self.cancel)
+                if bad:
+                    raise RuntimeError(bad[0])
+                if self.cancel:
+                    raise Cancelled()
+                self.export["stage"] = "Exporting"
+                self.media.export(snap, ROOT / "Output" / name, lambda x: tick(.5 + x / 2), lambda: self.cancel, loud)
                 self.export = {"state": "done", "progress": 1, "file": name, "encoder": self.media.encoder}
             except Cancelled:
                 self.export = {"state": "idle", "progress": 0}
@@ -263,16 +276,16 @@ class Editor:
     def auto_captions(self, who, per=4, base=None):
         """Build captions from transcripts, following the cuts on the timeline."""
         with self.lock:
-            clips = [dict(c) for c in self.p.d["clips"].values() if c["track"] != "C1" and c["volume"] > 0]
+            clips = [dict(c) for c in self.p.d["clips"].values() if "media" in c and c["volume"] > 0]
         words = []
         for c in clips:
             m = self.media.items.get(c["media"])
             if m and self.media.file(m, ".words").exists():
                 for w in self.words(m):
                     mid = (w["s"] + w["e"]) / 2
-                    if c["in"] <= mid < c["in"] + c["dur"]:
-                        s = max(w["s"], c["in"]) - c["in"] + c["start"]
-                        e = min(w["e"], c["in"] + c["dur"]) - c["in"] + c["start"]
+                    if c["in"] <= mid < c["in"] + engine.used(c):
+                        s = (max(w["s"], c["in"]) - c["in"]) / c["speed"] + c["start"]
+                        e = (min(w["e"], c["in"] + engine.used(c)) - c["in"]) / c["speed"] + c["start"]
                         words.append((s, max(e, s + .05), w["w"].strip()))
         if not words:
             raise engine.EditError("Transcribe a clip that's on the timeline first")
@@ -349,8 +362,30 @@ class Editor:
         if t == "frame":
             with self.lock:
                 snap = json.loads(json.dumps(self.p.d))
-            self.media.frame(snap, float(r["t"]), pic, LINK / "frames")
-            return {"file": f"App/link/frames/{pic.name}"}
+            times = [round(min(max(0, float(x)), max(0, self.p.length() - .04)), 3) for x in (r["t"] if isinstance(r["t"], list) else [r["t"]])][:20]
+            if not times or not snap["clips"]:
+                raise engine.EditError("The timeline is empty")
+            self.studio.retry()
+            bad = self.studio.wait(snap, [c for c in snap["clips"].values() if any(c["start"] - .02 <= x < c["start"] + c["dur"] for x in times)])
+            if bad:
+                raise RuntimeError("; ".join(dict.fromkeys(bad)))
+            self.media.look(snap, times, pic, LINK / "frames")
+            return {"file": f"App/link/frames/{pic.name}", "times": times, "layout": "left to right, top to bottom"}
+        if t == "shots":
+            return self.studio.shots(self.item(r["media"]))
+        if t == "beats":
+            return self.studio.beats(self.item(r["media"]))
+        if t == "design":
+            c = self.p.d["clips"].get(r["id"])
+            if not c or c["track"] != "G1":
+                raise engine.EditError("That isn't a design on the timeline")
+            return {"html": self.studio.design_html(c["design"]), "clip": c}
+        if t == "review":
+            with self.lock:
+                snap = json.loads(json.dumps(self.p.d))
+            self.studio.retry()
+            bad = self.studio.wait(snap, snap["clips"].values())
+            return self.studio.review(snap) | ({"failed": bad} if bad else {})
         if t == "sheet":
             times = self.media.sheet(self.item(r["media"]), pic, float(r.get("start") or 0), r.get("end"), r.get("count") or 20)
             return {"file": f"App/link/frames/{pic.name}", "times": times, "layout": "5 across, left to right, top to bottom"}
@@ -415,6 +450,12 @@ class Handler(BaseHTTPRequestHandler):
             m = re.fullmatch(r"/media/([0-9a-f]{8})(\.mp4|\.m4a|\.jpg|\.png|\.json|\.words)", path)
             if m and m[1] in self.ed.media.items:
                 return self.send_file(self.ed.media.file(self.ed.media.items[m[1]], m[2]), MIME.get(m[2], "application/json"))
+            m = re.fullmatch(r"/studio/([0-9a-f]{16}(?:\.view)?\.(?:mp4|webm))", path)
+            if m:
+                return self.send_file(self.ed.studio.dir / m[1], "video/webm" if path.endswith("webm") else "video/mp4", lasting=True)
+            m = re.fullmatch(r"/fonts/([\w-]+\.ttf|fonts\.json)", path)
+            if m:
+                return self.send_file(APP / "fonts" / m[1], "font/ttf" if path.endswith("ttf") else "application/json")
             m = re.fullmatch(r"/reel/([\w-]{5,40})/(\d)\.jpg", path)
             if m and m[1] in self.ed.reels.items:
                 return self.send_file(self.ed.reels.dir / m[1] / f"{m[2]}.jpg", "image/jpeg")
@@ -427,7 +468,7 @@ class Handler(BaseHTTPRequestHandler):
 
     do_HEAD = do_GET
 
-    def send_file(self, path, ctype):
+    def send_file(self, path, ctype, lasting=False):
         if not path.exists():
             return self.reply(404, {"error": "Not ready"})
         size = path.stat().st_size
@@ -436,7 +477,7 @@ class Handler(BaseHTTPRequestHandler):
         if rng and (rng[1] or rng[2]):
             a = int(rng[1]) if rng[1] else max(0, size - int(rng[2]))
             b = min(b, int(rng[2])) if rng[1] and rng[2] else b
-            b = min(b, a + (1 << 21) - 1)       # short answers: browsers allow few connections at once
+            b = min(b, a + (1 << 19) - 1)       # short answers: browsers allow few connections at once
             code = 206
             if a > b:
                 return self.reply(416, b"", ctype, {"Content-Range": f"bytes */{size}"})
@@ -444,7 +485,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", ctype)
         self.send_header("Accept-Ranges", "bytes")
         self.send_header("Content-Length", str(b - a + 1))
-        self.send_header("Cache-Control", "no-cache")
+        self.send_header("Cache-Control", "max-age=86400" if lasting else "no-cache")
         if code == 206:
             self.send_header("Content-Range", f"bytes {a}-{b}/{size}")
         self.end_headers()
@@ -543,6 +584,8 @@ class Handler(BaseHTTPRequestHandler):
             return ed.chat.send(b["text"], b.get("context", ""))
         elif path == "/api/chat/stop":
             return ed.chat.stop()
+        elif path == "/api/chat/model":
+            return ed.chat.set_model(b["model"])
         elif path == "/api/chat/new":
             return ed.chat.new()
         elif path == "/api/chat/check":
@@ -551,6 +594,12 @@ class Handler(BaseHTTPRequestHandler):
             return ed.chat.install()
         elif path == "/api/chat/login":
             return ed.chat.login()
+        elif path == "/api/brand":
+            return ed.studio.set_brand(b)
+        elif path == "/api/studio/retry":
+            ed.studio.retry()
+            if ed.studio.setup == "error":
+                threading.Thread(target=ed.studio.prepare_tools, daemon=True).start()
         elif path == "/api/reel/add":
             return ed.reels.add(b["url"])
         elif path == "/api/reel/remove":
@@ -614,8 +663,10 @@ def main():
     if not srv:
         sys.exit("Could not start: ports 8790-8799 are all in use.")
     ed = Handler.ed = Editor()
-    for fn in (ed.media.watch, ed.link, ed.saver, ed.chat.check, ed.reels.worker):
+    for fn in (ed.media.watch, ed.link, ed.saver, ed.chat.check, ed.reels.worker, ed.studio.prepare_tools, ed.studio.scan_ahead, ed.studio.tidy):
         threading.Thread(target=fn, daemon=True).start()
+    for kind in ("finish",) * (3 if (os.cpu_count() or 4) >= 8 else 2) + ("design",):
+        threading.Thread(target=ed.studio.loop, args=(kind,), daemon=True).start()
     url = f"http://127.0.0.1:{srv.server_address[1]}/"
     print(f"\n  Claude Editor is running at {url}\n  Keep this window open while you edit. Close it to quit.\n", flush=True)
     if show:

@@ -47,6 +47,18 @@ Your clips are marked yellow and Claude's orange, and each of you has a separate
 
 Automatic captions are optional. Turn them on in the Captions tab, which downloads roughly 1 GB.
 
+## What Claude can do with your footage
+
+- **Finish shots:** match colour between clips, steady handheld footage, smooth slow motion, slow zooms.
+- **Choose shots:** every video is scored for sharpness and camera movement, so blurry moments are left out.
+- **Design:** animated titles, frames, panels and end cards made for each video. They sit on the timeline like clips. Fill in **Brand** once and they use your name, colours and logo.
+- **Cut to music** you add to `Source`. Claude never makes music.
+- **Check its work:** it looks at the finished frames and reviews the edit for weak spots before calling it done.
+
+Finishing runs in the background and takes a few minutes for a 20-second video. The first start downloads the picture tools (about 60 MB: NumPy and OpenCV). Designs are drawn in a sealed browser window with no internet or file access.
+
+Fonts in `App/fonts` are open source; their licences are in the same folder.
+
 ## Chat in the editor
 
 The panel on the right lets you talk to Claude without the Claude app open. It runs [Claude Code](https://claude.com/claude-code), made by Anthropic, in the background. The panel offers to install it and sign you in the first time. You need a paid Claude plan or an Anthropic API account, and chatting counts towards your own usage.

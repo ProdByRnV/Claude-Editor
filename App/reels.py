@@ -28,11 +28,11 @@ class ReelError(ValueError):
 
 class Browser:
     """Just enough of the browser's control protocol, over a plain socket."""
-    def __init__(self, exe):
+    def __init__(self, exe, extra=(), size=(540, 1300)):
         self.dir = tempfile.mkdtemp(prefix="claude-editor-reel-")
         args = [exe, "--headless=new", f"--user-data-dir={self.dir}", "--remote-debugging-port=0", "--no-first-run", "--no-default-browser-check",
                 "--autoplay-policy=no-user-gesture-required", "--auto-accept-this-tab-capture", "--disable-extensions",
-                "--disable-sync", "--window-size=540,1300", "about:blank"]
+                "--disable-sync", f"--window-size={size[0]},{size[1]}", *extra, "about:blank"]
         if not NT and os.geteuid() == 0:
             args.insert(1, "--no-sandbox")
         self.p = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=HIDE)

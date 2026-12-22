@@ -2,12 +2,19 @@
 import copy
 import uuid
 
-TRACKS = ["C1", "V2", "V1", "A1", "A2"]
-VIDEO_TRACKS = ["V1", "V2"]          # bottom to top
+TRACKS = ["C1", "G1", "V4", "V3", "V2", "V1", "A1", "A2"]
+VIDEO_TRACKS = ["V1", "V2", "V3", "V4"]          # bottom to top; G1 designs go above them, C1 captions on top
 PROPS = {"volume": (0, 1), "fade_in": (0, 30), "fade_out": (0, 30), "scale": (0.05, 8),
-         "x": (-2, 2), "y": (-2, 2), "opacity": (0, 1)}
-DEFAULTS = {"volume": 1, "fade_in": 0, "fade_out": 0, "scale": 1, "x": 0, "y": 0, "opacity": 1, "fit": "contain"}
-CAPTION = {"size": 5.5, "pos": 86, "color": "#ffffff", "upper": False}
+         "x": (-2, 2), "y": (-2, 2), "opacity": (0, 1), "speed": (0.1, 8), "steady": (0, 1)}
+DEFAULTS = {"volume": 1, "fade_in": 0, "fade_out": 0, "scale": 1, "x": 0, "y": 0, "opacity": 1, "fit": "contain",
+            "speed": 1, "steady": 0, "look": None, "push": None, "box": None, "enter": None, "exit": None}
+CAPTION = {"size": 5.5, "pos": 86, "color": "#ffffff", "upper": False, "font": "Arial", "outline": True}
+LOOK = {"match": (0, 1), "warmth": (-1, 1), "bright": (-1, 1), "contrast": (-1, 1), "color": (0, 2), "glow": (0, 1), "crisp": (0, 1)}
+LOOKS = {"natural": {"match": .9, "warmth": .35, "bright": .35, "contrast": .2, "color": 1.25, "glow": .22, "crisp": .22},
+         "clean": {"match": .9, "warmth": .1, "bright": .35, "contrast": .2, "color": 1.15, "glow": 0, "crisp": .22},
+         "warm": {"match": .9, "warmth": .65, "bright": .3, "contrast": .2, "color": 1.25, "glow": .25, "crisp": .2},
+         "rich": {"match": .9, "warmth": .35, "bright": .15, "contrast": .5, "color": 1.4, "glow": .12, "crisp": .3},
+         "soft": {"match": .9, "warmth": .35, "bright": .45, "contrast": .05, "color": 1.1, "glow": .55, "crisp": .1}}
 
 
 class EditError(Exception):
@@ -24,6 +31,70 @@ def num(v, name):
     if isinstance(v, bool) or not isinstance(v, (int, float)) or v != v or abs(v) > 1e6:
         raise EditError(f"{name} must be a number")
     return float(v)
+
+
+def used(c):
+    """Seconds of footage a clip uses."""
+    return c["dur"] * c.get("speed", 1)
+
+
+def upgrade(d):
+    """Projects from earlier versions don't have the newer settings."""
+    def fill(c):
+        if isinstance(c, dict) and "media" in c:
+            for k, v in DEFAULTS.items():
+                c.setdefault(k, v)
+    d["settings"]["caption"] = {**CAPTION, **d["settings"]["caption"]}
+    for c in d["clips"].values():
+        fill(c)
+    for e in d["history"]:
+        for side in ("before", "after"):
+            for k, c in e[side].items():
+                fill(c)
+                if k == "@settings" and c:
+                    c["caption"] = {**CAPTION, **c["caption"]}
+    return d
+
+
+def look_of(v):
+    if v is None or v == "none":
+        return None
+    if isinstance(v, str):
+        if v not in LOOKS:
+            raise EditError(f"Looks are: {', '.join(LOOKS)}")
+        return dict(LOOKS[v])
+    if not isinstance(v, dict):
+        raise EditError("look is a name, or settings such as warmth and bright")
+    out = dict(LOOKS[v.get("base", "natural")]) if v.get("base", "natural") in LOOKS else dict(LOOKS["natural"])
+    for k, x in v.items():
+        if k in LOOK:
+            lo, hi = LOOK[k]
+            out[k] = round(min(hi, max(lo, num(x, k))), 3)
+        elif k == "neutral" and (x is None or isinstance(x, (list, tuple)) and len(x) == 2):
+            if x:
+                out[k] = [round(num(i, k), 2) for i in x]
+        elif k != "base":
+            raise EditError(f"Can't set look {k}")
+    return out
+
+
+def pair(v, name, n, lo, hi):
+    if v is None:
+        return None
+    if not isinstance(v, (list, tuple)) or len(v) != n:
+        raise EditError(f"{name} needs {n} numbers")
+    v = [round(num(i, name), 4) for i in v]
+    if any(not lo <= i <= hi for i in v):
+        raise EditError(f"{name} values go from {lo} to {hi}")
+    return v
+
+
+def motion(v, name):
+    if v is None:
+        return None
+    if not isinstance(v, dict) or v.get("from") not in ("left", "right", "top", "bottom"):
+        raise EditError(f'{name} looks like {{"from": "left", "dur": 0.6}}')
+    return {"from": v["from"], "dur": round(min(3, max(.1, num(v.get("dur", .6), "dur"))), 3)}
 
 
 def blank(name, width=1920, height=1080, fps=30):
@@ -126,14 +197,14 @@ class Project:
             if c["dur"] < 0.99 / self.fps:
                 raise EditError("A clip must be at least one frame long")
             tracks.add(c["track"])
-            if c["track"] == "C1":
+            if "media" not in c:
                 continue
             c["in"] = self.snap(c["in"])
             m = media.get(c["media"])
             if c["in"] < 0:
                 raise EditError("There is no footage before the start of the file")
-            if m and m["kind"] != "image" and c["in"] + c["dur"] > m["duration"] + 1.5 / self.fps:
-                raise EditError(f"{m['name']} is only {m['duration']:.2f}s long")
+            if m and m["kind"] != "image" and c["in"] + used(c) > m["duration"] + 1.5 / self.fps * max(1, c["speed"]):
+                raise EditError(f"{m['name']} is only {m['duration']:.2f}s long; this clip would need footage up to {c['in'] + used(c):.2f}s")
         self.no_overlap(s, tracks)
 
     def no_overlap(self, s, tracks):
@@ -193,12 +264,24 @@ class Project:
         return cid
 
     def props(self, c, p):
+        if c["track"] == "G1" and set(p) - {"fade_in", "fade_out"}:
+            raise EditError("A design can only be moved, trimmed or faded here. To change how it looks, make the design again.")
         for k, v in p.items():
             if k in PROPS:
                 lo, hi = PROPS[k]
                 c[k] = round(min(hi, max(lo, num(v, k))), 4)
             elif k == "fit" and v in ("contain", "cover"):
                 c["fit"] = v
+            elif k == "look":
+                c[k] = look_of(v)
+            elif k == "push":
+                c[k] = pair(v, "push", 2, 1, 2)
+            elif k == "box":
+                c[k] = pair(v, "box", 4, 0, 1)
+                if c[k] and (c[k][2] < .03 or c[k][3] < .03 or c[k][0] + c[k][2] > 1.001 or c[k][1] + c[k][3] > 1.001):
+                    raise EditError("box is [left, top, width, height] as parts of the frame, and must stay inside it")
+            elif k in ("enter", "exit"):
+                c[k] = motion(v, k)
             elif k == "text" and c["track"] == "C1":
                 c["text"] = str(v)[:500]
             else:
@@ -228,17 +311,18 @@ class Project:
         if not m.get("duration") and m["kind"] != "image":
             raise EditError(f"{m['name']} is still being read")
         track = op.get("track") or ("A1" if m["kind"] == "audio" else "V1")
-        if track not in TRACKS or track == "C1" or (m["kind"] == "audio" and track[0] == "V") \
+        if track not in TRACKS or track in ("C1", "G1") or (m["kind"] == "audio" and track[0] == "V") \
                 or (track[0] == "A" and not m.get("has_audio")):
             raise EditError(f"{m['name']} can't go on {track}")
         start = op.get("start")
         if start is None:
             start = max([self.end(c) for c in self.on(s, track)] or [0])
         in_ = num(op.get("in", 0), "in")
+        speed = min(8, max(.1, num((op.get("props") or {}).get("speed", 1), "speed")))
         if op.get("dur") is not None:
             dur = num(op["dur"], "dur")
         else:
-            dur = 4 if m["kind"] == "image" else int((m["duration"] - in_) * self.fps + 1e-6) / self.fps
+            dur = 4 if m["kind"] == "image" else int((m["duration"] - in_) / speed * self.fps + 1e-6) / self.fps
         c = {"id": self.fresh(s, op), "track": track, "media": m["id"], "start": self.snap(max(0, num(start, "start"))),
              "in": self.snap(in_), "dur": self.snap(dur), **DEFAULTS}
         self.props(c, op.get("props") or {})
@@ -267,6 +351,23 @@ class Project:
             s["clips"][c["id"]] = c
         return f"{'Replace' if op.get('replace') else 'Add'} captions ({len(items)})", {}
 
+    def op_design(self, s, op, media):
+        """The page itself is stored by the server; the timeline keeps its fingerprint."""
+        old = s["clips"].get(op.get("id") or "")
+        name = str(op.get("name") or "Design")[:60]
+        if old and old["track"] == "G1":
+            old.update(design=op["design"], name=name)
+            old.pop("skip", None)
+            old.pop("total", None)
+            for k in ("start", "dur"):
+                if op.get(k) is not None:
+                    old[k] = self.snap(num(op[k], k))
+            return f"Redesign {name}", {"id": old["id"]}
+        c = {"id": self.fresh(s, op), "track": "G1", "design": op["design"], "name": name, "start": self.snap(max(0, num(op.get("start"), "start"))),
+             "dur": self.snap(num(op.get("dur", 3), "dur")), "fade_in": 0, "fade_out": 0}
+        self.place(s, c, op.get("insert"))
+        return f"Design {name}", {"id": c["id"]}
+
     def op_move(self, s, op, media):
         items = op.get("items") or [op]
         for it in items:
@@ -274,7 +375,7 @@ class Project:
             track = it.get("track") or c["track"]
             if track != c["track"]:
                 m = media.get(c.get("media")) or {}
-                if track not in TRACKS or "C1" in (track, c["track"]) or (track[0] == "V" and m.get("kind") == "audio") \
+                if track not in TRACKS or {"C1", "G1"} & {track, c["track"]} or (track[0] == "V" and m.get("kind") == "audio") \
                         or (track[0] == "A" and not m.get("has_audio")):
                     raise EditError(f"That clip can't go on {track}")
                 c["track"] = track
@@ -287,7 +388,7 @@ class Project:
     def op_trim(self, s, op, media):
         c = self.get(s, op.get("id"))
         for k in ("start", "in", "dur"):
-            if op.get(k) is not None and (k != "in" or c["track"] != "C1"):
+            if op.get(k) is not None and (k != "in" or "media" in c):
                 c[k] = num(op[k], k)
         return "Trim clip", {}
 
@@ -301,8 +402,16 @@ class Project:
         r["start"], r["dur"] = at, self.snap(c["dur"] - left)
         c["dur"] = left
         if c["track"] != "C1":
-            r["in"] = self.snap(c["in"] + left)
             c["fade_out"], r["fade_in"] = 0, 0
+        if c["track"] == "G1":
+            r["total"] = c["total"] = c.get("total", self.snap(left + r["dur"]))
+            r["skip"] = self.snap(c.get("skip", 0) + left)
+        if "media" in c:
+            r["in"] = self.snap(c["in"] + left * c["speed"])
+            c["exit"], r["enter"] = None, None
+            if c["push"]:
+                m = round(c["push"][0] + (c["push"][1] - c["push"][0]) * left / (left + r["dur"]), 4)
+                c["push"], r["push"] = [c["push"][0], m], [m, c["push"][1]]
         s["clips"][r["id"]] = r
         return r
 
@@ -330,7 +439,7 @@ class Project:
         a, b = num(op.get("start"), "start"), num(op.get("end"), "end")
         if not 0 <= a < b:
             raise EditError("The end must be after the start")
-        tracks = op.get("tracks") or ["V1", "V2", "C1"]
+        tracks = op.get("tracks") or ["V1", "V2", "V3", "V4", "G1", "C1"]
         if any(t not in TRACKS for t in tracks):
             raise EditError("Unknown track")
         self.cut(s, a, b, tracks)
@@ -343,14 +452,18 @@ class Project:
             if not op.get("ripple"):
                 s["clips"].pop(c["id"], None)
             elif c["id"] in s["clips"]:
-                self.cut(s, c["start"], self.end(c), ["V1", "V2", "C1"] if c["track"] == "V1" else [c["track"]])
+                self.cut(s, c["start"], self.end(c), ["V1", "V2", "V3", "V4", "G1", "C1"] if c["track"] == "V1" else [c["track"]])
         n = len(ids)
         return ("Delete clip" if n == 1 else f"Delete {n} clips") + (" and close the gap" if op.get("ripple") else ""), {}
 
     def op_set(self, s, op, media):
         p = op.get("props") or {}
         for i in op.get("ids") or [op.get("id")]:
-            self.props(self.get(s, i), p)
+            c = self.get(s, i)
+            self.props(c, p)
+            m = media.get(c.get("media"))
+            if "speed" in p and m and m["kind"] != "image":         # keep inside the file by shortening the clip
+                c["dur"] = min(c["dur"], int((m["duration"] - c["in"]) / c["speed"] * self.fps + 1e-6) / self.fps)
         return "Change " + ", ".join(k.replace("_", " ") for k in p), {}
 
     def op_settings(self, s, op, media):
@@ -368,8 +481,10 @@ class Project:
             elif k == "color" and isinstance(v, str) and len(v) == 7 and v[0] == "#" and \
                     all(ch in "0123456789abcdefABCDEF" for ch in v[1:]):
                 st["caption"][k] = v
-            elif k == "upper":
+            elif k in ("upper", "outline"):
                 st["caption"][k] = bool(v)
+            elif k == "font" and isinstance(v, str) and len(v) < 40 and v.replace(" ", "").isalnum():
+                st["caption"][k] = v
             else:
                 raise EditError(f"Can't set caption {k}")
         return ("Caption style" if cap else f"Canvas {st['width']}x{st['height']}"), {}

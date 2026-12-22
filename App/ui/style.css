@@ -42,7 +42,7 @@ dialog.wide form{max-height:80vh;overflow:auto}dialog.wide img{margin-bottom:8px
 #stagewrap{flex:1;min-height:0;display:grid;place-items:center;padding:12px;overflow:hidden}
 #stage{position:relative;background:#000;overflow:hidden}
 #layers{isolation:isolate}
-#layers>*{position:absolute;left:50%;top:50%;max-width:none}
+#layers>*,#layers>div>*{position:absolute;max-width:none}
 #cap{position:absolute;left:6%;right:6%;text-align:center;font-family:Arial,sans-serif;font-weight:700;line-height:1.12;white-space:pre-wrap;transform:translateY(-100%);paint-order:stroke fill;-webkit-text-stroke-color:#000;-webkit-text-stroke-style:solid;pointer-events:none}
 #transport{display:flex;gap:8px;align-items:center;justify-content:center;padding:0 0 9px}
 #play{min-width:70px}
@@ -58,9 +58,9 @@ textarea{width:100%;min-height:74px;background:var(--bg);border:1px solid var(--
 #tools .cl:not(:disabled){border-color:var(--cl)}
 #tools label{display:flex;align-items:center;gap:4px;color:var(--dim)}
 #zoom{width:110px}
-#timeline{height:288px;display:flex;background:var(--bg)}
-#heads{width:64px;flex:none;padding-top:26px;border-right:1px solid var(--line);background:var(--panel)}
-#heads div{display:flex;flex-direction:column;justify-content:center;padding-left:9px;font-size:11px;color:var(--dim);border-bottom:1px solid var(--line)}
+#timeline{height:300px;display:flex;background:var(--bg)}
+#heads{width:78px;flex:none;padding-top:26px;border-right:1px solid var(--line);background:var(--panel)}
+#heads div{display:flex;flex-direction:row;gap:5px;align-items:center;overflow:hidden;white-space:nowrap;padding-left:7px;font-size:10.5px;color:var(--dim);border-bottom:1px solid var(--line)}
 #heads b{color:var(--ink);font-weight:600}
 #scroll{flex:1;overflow:auto hidden;position:relative}
 #content{position:relative;min-width:100%}
@@ -69,7 +69,7 @@ textarea{width:100%;min-height:74px;background:var(--bg);border:1px solid var(--
 .track.no{background:#3a2323}
 .clip{position:absolute;top:3px;bottom:3px;border-radius:4px;overflow:hidden;background:#33454a;border:1px solid #0008;border-left:4px solid var(--you);cursor:grab;touch-action:none}
 .clip.claude{border-left-color:var(--cl)}
-.clip.audio{background:#2f4437}.clip.text{background:#4a4260}
+.clip.audio{background:#2f4437}.clip.text{background:#4a4260}.clip.design{background:#5a3d49}
 .clip.sel{box-shadow:0 0 0 2px var(--ink);z-index:3}
 .clip.drag{opacity:.85;z-index:4}
 .clip.flash{animation:fl 1.1s}
@@ -84,7 +84,7 @@ hr{border:0;border-top:1px solid var(--line);margin:14px 0}
 #playhead{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:#fff;pointer-events:none;z-index:6;left:0}
 #snapline{position:absolute;top:26px;bottom:0;width:1px;background:var(--you);z-index:5;pointer-events:none}
 #ghost{position:fixed;z-index:50;pointer-events:none;background:var(--raise);border:1px solid var(--you);border-radius:4px;padding:4px 8px}
-#toast{position:fixed;left:50%;bottom:345px;transform:translateX(-50%);background:var(--ink);color:#17181b;padding:8px 14px;border-radius:6px;max-width:560px;opacity:0;pointer-events:none;transition:opacity .15s;z-index:60}
+#toast{position:fixed;left:50%;bottom:357px;transform:translateX(-50%);background:var(--ink);color:#17181b;padding:8px 14px;border-radius:6px;max-width:560px;opacity:0;pointer-events:none;transition:opacity .15s;z-index:60}
 #toast.on{opacity:1}
 dialog{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;width:380px;padding:18px}
 dialog::backdrop{background:#000a}
@@ -95,6 +95,7 @@ dialog video,dialog img{max-width:100%;max-height:70vh;display:block;margin:auto
 dialog.wide{width:min(900px,90vw)}
 #chat{width:330px;flex:none;display:flex;flex-direction:column;background:var(--panel);border-left:1px solid var(--line)}
 .chathead{display:flex;align-items:center;gap:8px;padding:7px 12px;border-bottom:1px solid var(--line)}
+.chathead select{padding:4px 5px;font-size:12px;min-width:0}.chathead button{padding:4px 7px;font-size:12px}
 .chathead small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #chatlog{flex:1;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:9px;user-select:text}
 #chatlog>*{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.45}
