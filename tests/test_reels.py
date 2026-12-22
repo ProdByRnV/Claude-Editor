@@ -42,7 +42,7 @@ m.run(["-y", "-f", "lavfi", "-i", "color=0x884422:s=360x640:r=30:d=2", "-f", "la
        "-f", "lavfi", "-i", "smptebars=s=360x640:r=30:d=4", "-f", "lavfi", "-i", "aevalsrc='0.6*sin(880*PI*t)*exp(-30*mod(t,0.5))':s=48000:d=10",
        "-filter_complex", "[0][1][2][3]concat=n=4[v]", "-map", "[v]", "-map", "4:a", "-pix_fmt", "yuv420p", "-c:v", "libx264", "-movflags", "+faststart", "-c:a", "aac", site / "v.mp4"])
 (site / "TestReel01.html").write_text("""<!doctype html><body style="margin:0"><div>tester</div><div style="background:#000;height:900px;text-align:center"><video style="height:900px;width:500px"></video></div>
-<script>const v=document.querySelector('video');v.onclick=()=>{if(!v.src)v.src='http://localhost:8899/v.mp4';v.paused?v.play():v.pause()}</script>""")
+<script>const v=document.querySelector('video');v.ontimeupdate=()=>{if(v.currentTime>9.8)v.currentTime=0};v.onclick=()=>{if(!v.src)v.src='http://localhost:8899/v.mp4';v.paused?v.play():v.pause()}</script>""")
 
 
 class H(http.server.SimpleHTTPRequestHandler):

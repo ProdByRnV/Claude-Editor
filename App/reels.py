@@ -157,7 +157,7 @@ LISTEN = """(async () => {
     const c = new AudioContext(), a = c.createAnalyser(), b = new Float32Array(1024);
     a.fftSize = 1024; c.createMediaStreamSource(s).connect(a); await c.resume();
     window.__heard = [];
-    setInterval(() => { a.getFloatTimeDomainData(b); let e = 0; for (const x of b) e += x * x; window.__heard.push([v.currentTime, Math.sqrt(e / b.length)]); }, 20);
+    setInterval(() => { a.getFloatTimeDomainData(b); let e = 0; for (const x of b) e += x * x; window.__heard.push([document.querySelector('video').currentTime, Math.sqrt(e / b.length)]); }, 20);
     clearInterval(window.__quiet); v.muted = false; v.volume = 1;
     return 'ok';
   } catch (e) { return String(e); }
@@ -177,8 +177,11 @@ def find_browser():
 
 def rhythm(heard, cuts):
     """Loudness, tempo and how often cuts land on a beat, from 20 ms sound levels."""
-    heard = [h for h in heard if h[0] is not None]
-    if len(heard) < 100 or max(h[1] for h in heard) < .003:
+    for i in range(1, len(heard)):
+        if heard[i][0] < heard[i - 1][0] - .5:              # Instagram starts the reel again at the end
+            heard = heard[:i]
+            break
+    if len(heard) < 100 or heard[-1][0] < 1 or max(h[1] for h in heard) < .003:
         return {"sound": "not measured"}
     end, step = heard[-1][0], .02
     level, i = [], 0
