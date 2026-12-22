@@ -1,7 +1,7 @@
 :root{--bg:#17181b;--panel:#1f2125;--raise:#2a2d33;--line:#363a42;--ink:#eceae4;--dim:#a3a5ab;--you:#e9b44c;--cl:#e07a5f;--ok:#7fb685;--err:#f08a80;color-scheme:dark}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
-body{margin:0;height:100vh;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font:13px/1.4 "Segoe UI",system-ui,sans-serif;overflow:hidden;user-select:none}
+body{margin:0;height:100vh;display:flex;background:var(--bg);color:var(--ink);font:13px/1.4 "Segoe UI",system-ui,sans-serif;overflow:hidden;user-select:none}
 button,select,input,textarea{font:inherit;color:inherit}
 button,select{background:var(--raise);border:1px solid var(--line);border-radius:5px;padding:5px 10px;cursor:pointer;white-space:nowrap}
 button:hover:not(:disabled){background:#363a42}
@@ -10,13 +10,14 @@ button.main{background:var(--ink);color:#17181b;border-color:var(--ink);font-wei
 button.main:hover:not(:disabled){background:#fff}
 :focus-visible{outline:2px solid var(--you);outline-offset:1px}
 input[type=range]{accent-color:var(--ink)}
+#editor{flex:1;min-width:0;display:flex;flex-direction:column}
 .grow{flex:1}
 header,#tools{display:flex;align-items:center;gap:8px;padding:7px 12px;background:var(--panel);border-bottom:1px solid var(--line)}
 header strong{font-size:14px;margin-right:6px}
 #presence{color:var(--cl);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #exportnote{color:var(--dim);max-width:420px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #exportnote.error{color:var(--err)}
-main{flex:1;min-height:0;display:grid;grid-template-columns:290px 1fr 250px}
+main{flex:1;min-height:0;display:grid;grid-template-columns:260px 1fr 235px}
 #left,#inspector{background:var(--panel);overflow:auto;min-width:0}
 #left{border-right:1px solid var(--line);display:flex;flex-direction:column}
 #inspector{border-left:1px solid var(--line);padding:12px}
@@ -89,4 +90,20 @@ dialog input[type=text]{width:100%;background:var(--bg);border:1px solid var(--l
 dialog .row{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}
 dialog video,dialog img{max-width:100%;max-height:70vh;display:block;margin:auto}
 dialog.wide{width:min(900px,90vw)}
-@media(max-width:1150px){main{grid-template-columns:230px 1fr 215px}#openout{display:none}}
+#chat{width:330px;flex:none;display:flex;flex-direction:column;background:var(--panel);border-left:1px solid var(--line)}
+.chathead{display:flex;align-items:center;gap:8px;padding:7px 12px;border-bottom:1px solid var(--line)}
+.chathead small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#chatlog{flex:1;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:9px;user-select:text}
+#chatlog>*{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.45}
+#chatlog .you{align-self:flex-end;max-width:88%;background:var(--raise);border-radius:8px;padding:7px 10px}
+#chatlog .step{color:var(--dim);border-left:3px solid var(--cl);padding-left:8px;font-size:12px}
+#chatlog .note{color:var(--dim);font-size:12px}
+#chatlog .error{color:var(--err)}
+#chatlog button{align-self:flex-start;white-space:normal;text-align:left}
+#chatdoing{padding:0 12px 8px;color:var(--cl)}
+#chatform{padding:10px 12px;border-top:1px solid var(--line)}
+#chatform textarea{min-height:58px;max-height:180px;resize:none;display:block}
+#chatform .row{display:flex;gap:6px;align-items:center;margin-top:7px}
+#chatctx{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:1500px){main{grid-template-columns:225px 1fr 205px}#openout{display:none}#chat{width:290px}}
+@media(max-width:1350px){#tools,header{gap:5px;padding-left:8px;padding-right:8px}#tools button,header button,header select{padding:5px 6px;font-size:12px}#zoom{width:56px}nav button{font-size:11.5px}header strong{display:none}}

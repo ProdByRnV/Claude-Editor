@@ -80,7 +80,8 @@
             Write-Host 'Quit Claude completely (right-click its icon near the clock, then Quit) and open it again.'
             Write-Host 'Then ask Claude: "Open the video editor".'
         }
-        Write-Host "You can also open the editor yourself with Start Editor in $home_"
+        Write-Host "Open the editor any time with Start Editor in $home_"
+        Write-Host 'You can chat with Claude in the panel on the right, without the Claude app open.'
         Write-Host 'If the editor was already open, close its window and start it again to get the new version.'
     } catch {
         Write-Host "`nInstall stopped: $($_.Exception.Message)" -ForegroundColor Red

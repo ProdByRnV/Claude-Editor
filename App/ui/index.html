@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
+<div id="editor">
 <header>
   <strong>Claude Editor</strong>
   <select id="project" aria-label="Project"></select>
@@ -22,6 +23,7 @@
   <button id="cancel" hidden>Cancel</button>
   <button id="openout">Open Output</button>
   <button id="export" class="main">Export video</button>
+  <button id="chattoggle" aria-expanded="true">Hide chat</button>
 </header>
 <main>
   <section id="left">
@@ -59,6 +61,16 @@
   <div id="heads"></div>
   <div id="scroll"><div id="content"><canvas id="ruler" height="26"></canvas><div id="tracks"></div><div id="playhead"></div><div id="snapline" hidden></div></div></div>
 </div>
+</div>
+<aside id="chat" aria-label="Chat with Claude">
+  <div class="chathead"><strong>Claude</strong><small id="chatacct"></small><span class="grow"></span><button id="chatnew">New chat</button></div>
+  <div id="chatlog" role="log"></div>
+  <div id="chatdoing" role="status" hidden></div>
+  <form id="chatform">
+    <textarea id="chattext" rows="3" maxlength="8000" aria-label="Message to Claude" placeholder="Ask Claude to edit"></textarea>
+    <div class="row"><small id="chatctx"></small><span class="grow"></span><button type="button" id="chatstop" hidden>Stop</button><button id="chatsend" class="main">Send</button></div>
+  </form>
+</aside>
 <div id="toast" role="alert"></div>
 <dialog id="dlg"><form method="dialog"></form></dialog>
 <script src="/app.js"></script>

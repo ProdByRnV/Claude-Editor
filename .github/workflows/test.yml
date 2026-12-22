@@ -27,6 +27,20 @@ jobs:
       - name: Use it the way Claude does
         shell: powershell
         run: python tests/test_install.py "$([Environment]::GetFolderPath('Desktop'))\Claude Editor" "$env:LOCALAPPDATA\Packages\Claude_test\LocalCache\Roaming\Claude\claude_desktop_config.json"
+      - name: Chat panel with a stand-in for Claude Code
+        shell: powershell
+        env:
+          PYTHONUTF8: "1"
+        run: |
+          Get-Process python -ErrorAction SilentlyContinue | Stop-Process -Force
+          python tests/test_chat.py "$([Environment]::GetFolderPath('Desktop'))\Claude Editor"
+      - name: Chat panel with the real Claude Code, signed out
+        shell: powershell
+        env:
+          PYTHONUTF8: "1"
+        run: |
+          irm https://claude.ai/install.ps1 | iex
+          python tests/test_chat.py "$([Environment]::GetFolderPath('Desktop'))\Claude Editor" real
       - name: Disconnect
         shell: powershell
         run: |

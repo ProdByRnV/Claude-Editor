@@ -4,13 +4,15 @@ A video editor for Windows whose timeline you and Claude edit together. You can 
 
 ## Install
 
-You need Windows 10 or 11 (64-bit, Intel or AMD) with the [Claude desktop app](https://claude.ai/download) installed and opened at least once. Open PowerShell and run:
+You need Windows 10 or 11 (64-bit, Intel or AMD). To use it from the Claude app, first have the [Claude desktop app](https://claude.ai/download) installed and opened once. Open PowerShell and run:
 
 ```powershell
 irm https://raw.githubusercontent.com/ProdByRnV/Claude-Editor/main/install.ps1 | iex
 ```
 
-Then quit Claude completely (right-click its icon near the clock, then Quit), open it again, and ask: **"Open the video editor."**
+You can chat with Claude inside the editor: open **Start Editor** and follow the panel on the right.
+
+To use the Claude app as well, quit it completely (right-click its icon near the clock, then Quit), open it again and ask: **"Open the video editor."**
 
 The command:
 
@@ -44,6 +46,14 @@ Your clips are marked yellow and Claude's orange, and each of you has a separate
 | Left, Right (with Shift) | Move one frame (one second) |
 
 Automatic captions are optional. Turn them on in the Captions tab, which downloads roughly 1 GB.
+
+## Chat in the editor
+
+The panel on the right lets you talk to Claude without the Claude app open. It runs [Claude Code](https://claude.com/claude-code), made by Anthropic, in the background. The panel offers to install it and sign you in the first time. You need a paid Claude plan or an Anthropic API account, and chatting counts towards your own usage.
+
+Claude knows which clips are selected and where the playhead is. In this panel it can only use the editor: it can't open other files, run commands or browse the web. Each project keeps its own conversation. **Stop** ends what Claude is doing and leaves finished edits in place.
+
+This project is independent and isn't made or endorsed by Anthropic.
 
 ## Privacy
 

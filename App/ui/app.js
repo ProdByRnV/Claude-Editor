@@ -20,7 +20,8 @@ function toast(m) { const n = $('#toast'); n.textContent = m; n.classList.add('o
 
 function connect() {
   const es = new EventSource('/events');
-  es.onmessage = (e) => { S = JSON.parse(e.data); receive(); };
+  es.addEventListener('state', (e) => { S = JSON.parse(e.data); receive(); });
+  es.addEventListener('chat', (e) => { C = JSON.parse(e.data); renderChat(); });
   es.onerror = () => { $('#presence').textContent = 'Disconnected. Is the Start Editor window still open?'; };
 }
 function receive() {
@@ -240,14 +241,14 @@ function drawRuler() {
   for (let i = Math.floor(x0 / px / step); i * step * px < x0 + w; i++) { const x = i * step * px - x0; g.fillRect(x, 16, 1, 10); const s = i * step; g.fillText(step < 1 ? s.toFixed(2) : `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`, x + 4, 13); }
 }
 $('#scroll').onscroll = () => S && drawRuler();
-function movePlayhead() { $('#playhead').style.left = t * px + 'px'; $('#time').textContent = `${clock(t)} / ${clock(S.length)}`; }
+function movePlayhead() { chatContext(); $('#playhead').style.left = t * px + 'px'; $('#time').textContent = `${clock(t)} / ${clock(S.length)}`; }
 function setZoom(p, keep = t) { const sc = $('#scroll'), off = keep * px - sc.scrollLeft; px = p; $('#zoom').value = Math.log(px / 2) / Math.log(200) * 100; render(); sc.scrollLeft = keep * px - off; drawRuler(); }
 $('#zoom').oninput = (e) => setZoom(2 * 200 ** (e.target.value / 100));
 function fitZoom() { if (S) setZoom(Math.min(120, Math.max(2, ($('#scroll').clientWidth - 40) / Math.max(5, S.length)))); }
 $('#fit').onclick = fitZoom;
 $('#scroll').addEventListener('wheel', (e) => { if (e.ctrlKey) { e.preventDefault(); const at = timeAt(e.clientX); setZoom(Math.min(400, Math.max(2, px * (e.deltaY < 0 ? 1.2 : 1 / 1.2))), at); } else if (!e.deltaX) { $('#scroll').scrollLeft += e.deltaY; } }, { passive: false });
 const timeAt = (x) => (x - $('#content').getBoundingClientRect().left) / px;
-function select(ids) { sel = new Set(ids); render(); renderHead(); inspKey = ''; document.activeElement?.closest?.('#inspector') && document.activeElement.blur(); renderInspector(); }
+function select(ids) { sel = new Set(ids); chatContext(); render(); renderHead(); inspKey = ''; document.activeElement?.closest?.('#inspector') && document.activeElement.blur(); renderInspector(); }
 
 // ---- mouse editing
 function follow(move, up) {
@@ -346,7 +347,8 @@ addEventListener('keydown', (e) => {
         arrowleft: () => seek(t - (e.shiftKey ? 1 : 1 / fps())), arrowright: () => seek(t + (e.shiftKey ? 1 : 1 / fps())), '=': () => setZoom(Math.min(400, px * 1.3)), '+': () => setZoom(Math.min(400, px * 1.3)), '-': () => setZoom(Math.max(2, px / 1.3)) }[k];
   if (go) { e.preventDefault(); if (e.target.matches('button')) e.target.blur(); go(); }
 });
-addEventListener('resize', () => { if (S) { layoutStage(); render(); sync(); } });
+new ResizeObserver(() => { if (S) { layoutStage(); render(); sync(); } }).observe($('#stagewrap'));
+addEventListener('resize', () => S && render());
 
 // ---- preview: one hidden player per clip near the playhead, loaded ahead of its cut
 const players = new Map();
@@ -404,4 +406,45 @@ function tick(now) {
   if (playing) requestAnimationFrame(tick);
 }
 $('#snap').checked = store.get('snap', true); $('#snap').onchange = (e) => store.set('snap', e.target.checked);
+
+// ---- chat with Claude
+let C = null, chatKey = '', chatPoll = null;
+const nodesFor = { missing: ['Chat runs on Claude Code, a free download from Anthropic. You sign in with your own Claude account, which needs a paid plan.', 'Install Claude Code', 'install'],
+  signed_out: ['Claude Code is installed. Sign in once with your Claude account to start chatting.', 'Sign in', 'login'] };
+function renderChat() {
+  const log = $('#chatlog'), ready = C.setup === 'ready', atEnd = !chatKey || log.scrollHeight - log.scrollTop - log.clientHeight < 60;
+  const key = JSON.stringify([C.setup, C.messages]);
+  if (key !== chatKey) {
+    chatKey = key;
+    const kids = C.messages.map((m) => el('p', { className: m.by, textContent: m.text }));
+    if (nodesFor[C.setup]) { const [text, label, what] = nodesFor[C.setup]; kids.push(el('p', { textContent: text }), el('button', { className: 'main', textContent: label, onclick: () => act('/api/chat/' + what) })); }
+    else if (C.setup === 'checking') kids.push(el('p', { className: 'note', textContent: 'Checking your Claude sign-in' }));
+    else if (!kids.length) {
+      kids.push(el('p', { className: 'note', textContent: 'Tell Claude what you want. It knows which clips you have selected and where the playhead is.' }));
+      for (const x of ['Look through my footage and suggest an edit', 'Cut out the silences', 'Make a 30 second vertical version']) kids.push(el('button', { textContent: x, onclick: () => { $('#chattext').value = x; $('#chattext').focus(); } }));
+    }
+    log.replaceChildren(...kids);
+    if (atEnd || C.messages.at(-1)?.by === 'you') log.scrollTop = log.scrollHeight;
+  }
+  $('#chatacct').textContent = ready ? C.account : ''; $('#chatacct').title = C.account;
+  $('#chatdoing').hidden = !C.busy; $('#chatdoing').textContent = C.doing;
+  $('#chatstop').hidden = !C.busy; $('#chatsend').disabled = !ready || C.busy; $('#chatnew').disabled = C.busy || !C.messages.length;
+  if (!ready && C.setup !== 'checking' && !chatPoll) chatPoll = setInterval(() => post('/api/chat/check').catch(() => {}), 4000);
+  if (ready) { clearInterval(chatPoll); chatPoll = null; }
+}
+function chatContext() { const n = $('#chatctx'); n.textContent = sel.size ? `${sel.size} selected, at ${clock(t)}` : `At ${clock(t)}`; }
+$('#chatform').onsubmit = async (e) => {
+  e.preventDefault();
+  const box = $('#chattext'), text = box.value.trim();
+  if (!text || !C || C.busy || C.setup !== 'ready') return;
+  box.value = '';
+  const context = `Playhead at ${t.toFixed(2)}s. ` + (sel.size ? `Selected clip ids: ${[...sel].slice(0, 40).join(', ')}.` : 'Nothing selected.');
+  if (!await act('/api/chat/send', { text, context })) box.value = text;
+};
+$('#chattext').onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('#chatform').requestSubmit(); } };
+$('#chatstop').onclick = () => act('/api/chat/stop');
+$('#chatnew').onclick = () => dialog('Start a new chat', [el('p', { textContent: 'This clears the conversation for this project. Your timeline stays as it is.' })], 'New chat', () => act('/api/chat/new'));
+function showChat(on) { $('#chat').hidden = !on; $('#chattoggle').textContent = on ? 'Hide chat' : 'Show chat'; $('#chattoggle').setAttribute('aria-expanded', on); store.set('chat', on); $('#chatlog').scrollTop = 1e9; }
+$('#chattoggle').onclick = () => showChat($('#chat').hidden);
+showChat(store.get('chat', true));
 connect();

@@ -1,7 +1,6 @@
 """Claude Editor. Runs only on this computer: python server.py"""
 import json
 import os
-import queue
 import re
 import shutil
 import subprocess
@@ -16,6 +15,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
 import engine
+from chat import Chat
 from media import EXT, HIDE, NT, Cancelled, Media
 
 APP = Path(__file__).resolve().parent
@@ -43,6 +43,24 @@ def write_json(path, obj):
     replace(tmp, path)
 
 
+class Client:
+    """One open browser tab. Only the newest version of each kind of update is worth sending."""
+    def __init__(self):
+        self.ready, self.slots = threading.Condition(), {}
+
+    def put(self, kind, text):
+        with self.ready:
+            self.slots[kind] = text
+            self.ready.notify()
+
+    def take(self, wait):
+        with self.ready:
+            if not self.slots:
+                self.ready.wait(wait)
+            got, self.slots = self.slots, {}
+            return got
+
+
 class Editor:
     def __init__(self):
         for d in (ROOT / "Source", ROOT / "References", ROOT / "Output", DATA / "projects", LINK / "inbox", LINK / "outbox", LINK / "frames"):
@@ -55,6 +73,7 @@ class Editor:
         self.cancel = False
         self.speech = {"state": "idle", "note": ""}
         self.media = Media(ROOT, DATA, self.push)
+        self.chat = Chat(DATA, self.push_chat)
         cur = DATA / "current.txt"
         name = cur.read_text(encoding="utf8").strip() if cur.exists() else ""
         self.load(name if name and self.path(name).exists() else None)
@@ -71,6 +90,7 @@ class Editor:
 
     def load(self, name):
         data = engine.blank("My first edit") if name is None else json.loads(self.path(name).read_text(encoding="utf8"))
+        self.chat.open(data["name"])
         self.p = engine.Project(data)
         self.save()
         (DATA / "current.txt").write_text(data["name"], encoding="utf8")
@@ -81,6 +101,7 @@ class Editor:
             raise engine.EditError("A project with that name already exists")
         self.save()
         data = engine.blank(name)
+        self.chat.open(name)
         self.p = engine.Project(data)
         self.p.op_settings({"clips": {}, "settings": data["settings"]}, {"width": width, "height": height}, {})
         self.save()
@@ -119,10 +140,13 @@ class Editor:
         if not hasattr(self, "p"):
             return
         s = json.dumps(self.state(), ensure_ascii=False)
-        for q in list(self.clients):
-            with q.mutex:
-                q.queue.clear()         # only the newest state matters
-            q.put(s)
+        for c in list(self.clients):
+            c.put("state", s)
+
+    def push_chat(self):
+        s = json.dumps(self.chat.state(), ensure_ascii=False)
+        for c in list(self.clients):
+            c.put("chat", s)
 
     def edit(self, who, op, base=None):
         with self.lock:
@@ -428,25 +452,27 @@ class Handler(BaseHTTPRequestHandler):
                 left -= len(d)
 
     def events(self):
-        q = queue.Queue()
-        self.ed.clients.append(q)
+        c = Client()
+        self.ed.clients.append(c)
         self.close_connection = True
         try:
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")
             self.send_header("Cache-Control", "no-cache")
             self.end_headers()
-            q.put(json.dumps(self.ed.state(), ensure_ascii=False))
+            c.put("state", json.dumps(self.ed.state(), ensure_ascii=False))
+            c.put("chat", json.dumps(self.ed.chat.state(), ensure_ascii=False))
             while True:
-                try:
-                    self.wfile.write(f"data: {q.get(timeout=10)}\n\n".encode())
-                except queue.Empty:
+                got = c.take(10)
+                for kind, text in got.items():
+                    self.wfile.write(f"event: {kind}\ndata: {text}\n\n".encode())
+                if not got:
                     self.wfile.write(b": still here\n\n")
                 self.wfile.flush()
         except OSError:
             pass
         finally:
-            self.ed.clients.remove(q)
+            self.ed.clients.remove(c)
 
     def do_POST(self):
         if not self.local():
@@ -504,12 +530,25 @@ class Handler(BaseHTTPRequestHandler):
                     raise engine.EditError("That project no longer exists")
                 ed.save()
                 ed.load(name)
+        elif path == "/api/chat/send":
+            return ed.chat.send(b["text"], b.get("context", ""))
+        elif path == "/api/chat/stop":
+            return ed.chat.stop()
+        elif path == "/api/chat/new":
+            return ed.chat.new()
+        elif path == "/api/chat/check":
+            return ed.chat.check_soon()
+        elif path == "/api/chat/install":
+            return ed.chat.install()
+        elif path == "/api/chat/login":
+            return ed.chat.login()
         elif path == "/api/folder":
             if b["name"] in ("Source", "References", "Output") and NT:
                 os.startfile(ROOT / b["name"])
         else:
             raise engine.EditError("Unknown request")
         ed.push()
+        ed.push_chat()
 
     def upload(self, q, n):
         folder = q.get("folder", ["Source"])[0]
@@ -562,7 +601,7 @@ def main():
     if not srv:
         sys.exit("Could not start: ports 8790-8799 are all in use.")
     ed = Handler.ed = Editor()
-    for fn in (ed.media.watch, ed.link, ed.saver):
+    for fn in (ed.media.watch, ed.link, ed.saver, ed.chat.check):
         threading.Thread(target=fn, daemon=True).start()
     url = f"http://127.0.0.1:{srv.server_address[1]}/"
     print(f"\n  Claude Editor is running at {url}\n  Keep this window open while you edit. Close it to quit.\n", flush=True)
@@ -572,6 +611,7 @@ def main():
         srv.serve_forever()
     except KeyboardInterrupt:
         pass
+    ed.chat.kill()
     ed.save()
 
 
