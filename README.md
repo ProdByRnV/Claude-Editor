@@ -55,6 +55,12 @@ Claude knows which clips are selected and where the playhead is. In this panel i
 
 This project is independent and isn't made or endorsed by Anthropic.
 
+## Instagram reels as references
+
+Paste a link to a public reel in the **References** tab, or give it to Claude in the chat. The editor plays the reel once, silently, in a hidden Edge or Chrome window, signed out, using Instagram's own embed page. It keeps up to 40 small stills plus notes on cuts, shot lengths and rhythm, usually 1 to 2 MB or less. The video itself is never saved.
+
+Private reels, and reels whose owner has turned off embedding, can't be watched. Instagram may limit automated viewing, so use this for the occasional reference, and follow [Instagram's terms](https://help.instagram.com/581066165581870). References are for style only: don't reuse someone else's footage or music.
+
 ## Privacy
 
 The editor runs on your computer and only answers to your computer. Footage isn't uploaded by the editor. When Claude looks at your project, it receives the frames, transcripts and file names it asks for.

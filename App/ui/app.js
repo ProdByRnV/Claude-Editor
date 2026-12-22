@@ -81,9 +81,10 @@ function dialog(title, body, okText, ok) {
 document.querySelectorAll('nav button').forEach((b) => { b.onclick = () => { tab = b.dataset.tab; document.querySelectorAll('nav button').forEach((x) => x.classList.toggle('on', x === b)); panelKey = ''; renderPanel(); }; });
 let panelKey = '';
 function renderPanel() {
-  const key = tab + JSON.stringify(tab === 'Activity' ? S.log : tab === 'Captions' ? [S.speech, S.settings.caption, S.media] : S.media);
+  const key = tab + JSON.stringify(tab === 'Activity' ? S.log : tab === 'References' ? [S.media, S.reels] : tab === 'Captions' ? [S.speech, S.settings.caption, S.media] : S.media);
   if (key === panelKey) return;
   const p = $('#panel');
+  if (tab === 'References' && p.contains(document.activeElement) && document.activeElement.id === 'reelurl' && document.activeElement.value) return;
   if (tab === 'Captions' && p.contains(document.activeElement) && document.activeElement.type === 'range') return;
   panelKey = key;
   if (tab === 'Activity') {
@@ -92,9 +93,24 @@ function renderPanel() {
   else {
     const list = S.media.filter((m) => m.folder === tab && !m.missing), src = tab === 'Source';
     const file = el('input', { type: 'file', multiple: true, hidden: true, onchange: () => upload(file.files) });
-    p.replaceChildren(el('div', { className: 'row' }, el('button', { textContent: 'Add files', onclick: () => file.click() }), el('button', { textContent: 'Open folder', onclick: () => act('/api/folder', { name: tab }) }), file),
+    p.replaceChildren(el('div', { className: 'row' }, el('button', { textContent: 'Add files', onclick: () => file.click() }), el('button', { textContent: 'Open folder', onclick: () => act('/api/folder', { name: tab }) }), file), ...(src ? [] : reelsPanel()),
       ...(list.length ? list.map(mediaItem) : [el('p', { textContent: src ? 'Put video, audio and images in the Source folder, or drop them here.' : 'Put anything Claude should look at for style or guidance here. References never go in the video.' })]));
   }
+}
+function reelsPanel() {
+  const box = el('input', { type: 'text', id: 'reelurl', placeholder: 'Instagram reel link' }); box.setAttribute('aria-label', 'Instagram reel link');
+  const form = el('form', { className: 'row', onsubmit: async (e) => { e.preventDefault(); if (!box.value.trim()) return; const v = box.value; box.value = ''; if (!await act('/api/reel/add', { url: v })) box.value = v; } }, box, el('button', { textContent: 'Watch' }));
+  return [form, ...S.reels.map((r) => {
+    const ok = r.status === 'ready', th = el('div', { className: 'thumb', textContent: ok ? '' : 'reel' });
+    if (ok) { th.style.backgroundImage = `url(/reel/${r.id}/0.jpg)`; th.style.backgroundSize = '500% auto'; }
+    const n = el('div', { className: 'item', title: ok ? 'Double-click to see what Claude saw' : '' }, th,
+      el('div', { style: 'flex:1' }, el('b', { textContent: r.account || r.id }), el('small', { className: r.status === 'error' ? 'bad' : '', textContent: ok ? `${clock(r.duration)}, ${r.cuts} cuts` : r.note })));
+    if (r.status === 'error') n.append(el('button', { textContent: 'Retry', onclick: () => act('/api/reel/add', { url: r.url }) }));
+    if (r.status !== 'watching') { const x = el('button', { textContent: 'Remove', onclick: () => act('/api/reel/remove', { id: r.id }) }); n.append(x); }
+    n.style.cursor = 'default';
+    n.ondblclick = () => ok && dialog(`${r.account || 'Reel'}, ${r.cuts} cuts`, r.sheets.map((_, i) => el('img', { src: `/reel/${r.id}/${i}.jpg`, alt: 'Stills from the reel, in order' })));
+    return n;
+  })];
 }
 function mediaItem(m) {
   const src = m.folder === 'Source', th = el('div', { className: 'thumb' });

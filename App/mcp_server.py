@@ -38,6 +38,10 @@ TOOLS = [
     tool("look_at_media", "Look at a file", "Contact sheet of a video or image, from Source or References.",
          {**MEDIA, "start": NUM, "end": NUM, "count": {**NUM, "description": "Pictures, up to 40"}}, ["media"], LOOK),
     tool("look_at_frame", "Look at the edit", "The finished picture at one moment on the timeline, in seconds.", {"time": NUM}, ["time"], LOOK),
+    tool("watch_reel", "Watch a reel", "Watch a public Instagram reel from its link, as a style reference. Plays it once in a hidden browser, so it takes about as long as the "
+         "reel, then returns stills in order plus cut times, shot lengths and rhythm. Use only links the person gives you. Reel footage and music never go in the video.",
+         {"url": STR}, ["url"], {"readOnlyHint": True, "openWorldHint": True}),
+    tool("look_at_reel", "Look at a reel again", "Stills and timing notes of a reel already watched. Reels are listed in get_timeline.", {"id": STR}, ["id"], LOOK),
     tool("find_silences", "Find silences", "Silent stretches in a file, in seconds of that file.",
          {**MEDIA, "level": {**NUM, "description": "dB, default -35"}, "minimum": {**NUM, "description": "Seconds, default 0.4"}}, ["media"], LOOK),
     tool("transcribe", "Transcribe a file", "Start speech-to-text on this computer. The person must first turn on automatic captions in the Captions tab. "
@@ -105,6 +109,20 @@ def call(name, a):
         return ask({"type": "sheet", **{k: a.get(k) for k in ("media", "start", "end", "count")}})
     if name == "look_at_frame":
         return ask({"type": "frame", "t": a["time"]})
+    if name == "watch_reel":
+        r = ask({"type": "watch_reel", "url": a["url"]})
+        for _ in range(100):
+            if not r.get("ok"):
+                return r
+            n = ask({"type": "reel", "id": r["id"]})
+            if n.get("status") == "ready":
+                return n
+            if n.get("status") == "error":
+                return {"ok": False, "error": n["note"]}
+            time.sleep(1)
+        return {"ok": True, "note": f"Still watching. Call look_at_reel with id {r['id']} in a minute."}
+    if name == "look_at_reel":
+        return ask({"type": "reel", "id": a["id"]})
     if name == "find_silences":
         return ask({"type": "silences", "media": a["media"], "level": a.get("level", -35), "minimum": a.get("minimum", .4)})
     if name == "transcribe":
@@ -129,6 +147,10 @@ def run_tool(p):
     if r.get("ok") and r.get("file", "").startswith("App/link/frames/"):
         pic = APP / "link" / "frames" / Path(r.pop("file")).name
         content.append({"type": "image", "mimeType": "image/jpeg", "data": base64.b64encode(pic.read_bytes()).decode()})
+    if r.get("folder") == "App/data/reels" and r.get("status") == "ready":
+        for i in range(len(r["sheets"])):
+            pic = APP / "data" / "reels" / r["id"] / f"{i}.jpg"
+            content.append({"type": "image", "mimeType": "image/jpeg", "data": base64.b64encode(pic.read_bytes()).decode()})
     content.insert(0, {"type": "text", "text": json.dumps(r, ensure_ascii=False)})
     return {"content": content, "isError": not r.get("ok")}
 

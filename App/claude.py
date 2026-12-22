@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Claude's remote control for the running editor. Usage:
   claude.py state | frame T | sheet MEDIA [START END COUNT] | silences MEDIA | transcribe MEDIA | words MEDIA
+  claude.py watch_reel LINK, then: reel LINK (repeat until status is ready)
   claude.py auto_captions [WORDS_PER_CAPTION] | export
   claude.py do "short note shown to the person" < ops.json      (a JSON list of edits)
 Remembers the last revision seen, so the editor can protect anything the person changed since."""
@@ -56,6 +57,10 @@ def main():
         req["t"] = float(a[1])
     elif a[0] == "auto_captions":
         req["per"] = int(a[1]) if len(a) > 1 else 4
+    elif a[0] == "watch_reel":
+        req["url"] = a[1]
+    elif a[0] == "reel":
+        req["id"] = a[1]
     elif len(a) > 1:
         req["media"] = a[1]
         if a[0] == "sheet" and len(a) > 3:

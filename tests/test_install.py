@@ -41,7 +41,7 @@ def use(name, **a):
 assert rpc("server/discover")["error"]["code"] == -32601
 r = rpc("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t", "version": "1"}})["result"]
 assert r["protocolVersion"] == "2025-06-18" and "cut_range" in r["instructions"]
-assert len(rpc("tools/list")["result"]["tools"]) == 10
+assert len(rpc("tools/list")["result"]["tools"]) == 12
 assert "isn't open" in use("get_timeline")[0]["error"]
 print("open:", use("open_editor")[0])
 assert "first" in use("edit_timeline", note="x", ops=[])[0]["error"]

@@ -41,6 +41,14 @@ jobs:
         run: |
           irm https://claude.ai/install.ps1 | iex
           python tests/test_chat.py "$([Environment]::GetFolderPath('Desktop'))\Claude Editor" real
+      - name: Reel watcher
+        shell: powershell
+        run: python tests/test_reels.py "$([Environment]::GetFolderPath('Desktop'))\Claude Editor"
+      - name: One real reel (only when the commit message asks)
+        if: contains(github.event.head_commit.message, '[real reel]')
+        continue-on-error: true
+        shell: powershell
+        run: python tests/test_reels.py "$([Environment]::GetFolderPath('Desktop'))\Claude Editor" "https://www.instagram.com/reel/DhQj9plu5-B/"
       - name: Disconnect
         shell: powershell
         run: |

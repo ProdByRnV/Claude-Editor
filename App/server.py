@@ -17,6 +17,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 import engine
 from chat import Chat
 from media import EXT, HIDE, NT, Cancelled, Media
+from reels import Reels
 
 APP = Path(__file__).resolve().parent
 ROOT = Path(os.environ.get("EDITOR_ROOT") or APP.parent)
@@ -74,6 +75,7 @@ class Editor:
         self.speech = {"state": "idle", "note": ""}
         self.media = Media(ROOT, DATA, self.push)
         self.chat = Chat(DATA, self.push_chat)
+        self.reels = Reels(DATA, self.media, self.push)
         cur = DATA / "current.txt"
         name = cur.read_text(encoding="utf8").strip() if cur.exists() else ""
         self.load(name if name and self.path(name).exists() else None)
@@ -133,7 +135,7 @@ class Editor:
             return {"name": d["name"], "rev": d["rev"], "settings": d["settings"], "clips": d["clips"], "locks": d["locks"],
                     "length": self.p.length(), "log": d["log"][-60:], "undo": undo, "claude": self.claude, "export": self.export,
                     "speech": self.speech | {"installed": self.speech_python().exists()},
-                    "media": sorted(media, key=lambda m: m["name"].lower()),
+                    "reels": self.reels.state(), "media": sorted(media, key=lambda m: m["name"].lower()),
                     "projects": sorted(p.stem for p in (DATA / "projects").glob("*.json"))}
 
     def push(self):
@@ -352,6 +354,10 @@ class Editor:
         if t == "sheet":
             times = self.media.sheet(self.item(r["media"]), pic, float(r.get("start") or 0), r.get("end"), r.get("count") or 20)
             return {"file": f"App/link/frames/{pic.name}", "times": times, "layout": "5 across, left to right, top to bottom"}
+        if t == "watch_reel":
+            return self.reels.add(r["url"])
+        if t == "reel":
+            return self.reels.get(r["id"]) | {"folder": "App/data/reels", "layout": "each sheet is 5 across, left to right, top to bottom; sheets lists the seconds"}
         if t == "silences":
             return {"silences": self.media.silences(self.item(r["media"]), r.get("level", -35), r.get("minimum", .4))}
         if t == "transcribe":
@@ -409,6 +415,9 @@ class Handler(BaseHTTPRequestHandler):
             m = re.fullmatch(r"/media/([0-9a-f]{8})(\.mp4|\.m4a|\.jpg|\.png|\.json|\.words)", path)
             if m and m[1] in self.ed.media.items:
                 return self.send_file(self.ed.media.file(self.ed.media.items[m[1]], m[2]), MIME.get(m[2], "application/json"))
+            m = re.fullmatch(r"/reel/([\w-]{5,40})/(\d)\.jpg", path)
+            if m and m[1] in self.ed.reels.items:
+                return self.send_file(self.ed.reels.dir / m[1] / f"{m[2]}.jpg", "image/jpeg")
             name = {"/": "index.html"}.get(path, path.lstrip("/"))
             if name in ("index.html", "app.js", "style.css"):
                 return self.send_file(APP / "ui" / name, MIME[Path(name).suffix])
@@ -542,6 +551,10 @@ class Handler(BaseHTTPRequestHandler):
             return ed.chat.install()
         elif path == "/api/chat/login":
             return ed.chat.login()
+        elif path == "/api/reel/add":
+            return ed.reels.add(b["url"])
+        elif path == "/api/reel/remove":
+            return ed.reels.remove(b["id"])
         elif path == "/api/folder":
             if b["name"] in ("Source", "References", "Output") and NT:
                 os.startfile(ROOT / b["name"])
@@ -601,7 +614,7 @@ def main():
     if not srv:
         sys.exit("Could not start: ports 8790-8799 are all in use.")
     ed = Handler.ed = Editor()
-    for fn in (ed.media.watch, ed.link, ed.saver, ed.chat.check):
+    for fn in (ed.media.watch, ed.link, ed.saver, ed.chat.check, ed.reels.worker):
         threading.Thread(target=fn, daemon=True).start()
     url = f"http://127.0.0.1:{srv.server_address[1]}/"
     print(f"\n  Claude Editor is running at {url}\n  Keep this window open while you edit. Close it to quit.\n", flush=True)
