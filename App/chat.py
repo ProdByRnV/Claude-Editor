@@ -1,4 +1,5 @@
 """The chat panel. Runs the person's own copy of Claude Code in the background, limited to the editor's tools."""
+import hashlib
 import json
 import os
 import shutil
@@ -145,6 +146,9 @@ class Chat:
         cfg.write_text(json.dumps({"mcpServers": {"claude-editor": {"command": sys.executable, "args": [str(APP / "mcp_server.py")]}}}), encoding="utf8")
         guide = (APP / "HOW CLAUDE EDITS.md").read_text(encoding="utf8").split("<!-- guide -->")[1]
         rules.write_text(RULES + guide, encoding="utf8")
+        mark = hashlib.sha1((RULES + guide).encode()).hexdigest()[:12]
+        if self.d.get("rules") != mark:         # a resumed conversation keeps its old instructions, so an update starts a fresh one
+            self.d["session"], self.d["rules"] = None, mark
         args = [self.exe(), "-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
                 "--tools", "", "--strict-mcp-config", "--mcp-config", str(cfg), "--allowedTools", "mcp__claude-editor",
                 "--permission-mode", "dontAsk", "--disable-slash-commands", "--system-prompt-file", str(rules)]
