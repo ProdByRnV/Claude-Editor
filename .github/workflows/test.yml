@@ -1,0 +1,35 @@
+name: Test on Windows
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Engine
+        run: python tests/test_engine.py
+      - name: Install with Windows PowerShell, next to existing Claude settings
+        shell: powershell
+        run: |
+          $c = "$env:LOCALAPPDATA\Packages\Claude_test\LocalCache\Roaming\Claude"
+          New-Item -ItemType Directory -Force $c | Out-Null
+          '{"preferences":{"keep":"me"},"mcpServers":{"other":{"command":"x"}}}' | Set-Content "$c\claude_desktop_config.json" -Encoding UTF8
+          $env:CLAUDE_EDITOR_FROM = $env:GITHUB_WORKSPACE
+          Get-Content .\install.ps1 -Raw | iex
+          Get-Content .\install.ps1 -Raw | iex
+          $j = Get-Content "$c\claude_desktop_config.json" -Raw | ConvertFrom-Json
+          if ($j.preferences.keep -ne 'me' -or -not $j.mcpServers.other -or -not $j.mcpServers.'claude-editor') { throw 'Claude settings were not merged' }
+      - name: Use it the way Claude does
+        shell: powershell
+        run: python tests/test_install.py "$([Environment]::GetFolderPath('Desktop'))\Claude Editor" "$env:LOCALAPPDATA\Packages\Claude_test\LocalCache\Roaming\Claude\claude_desktop_config.json"
+      - name: Disconnect
+        shell: powershell
+        run: |
+          python "$([Environment]::GetFolderPath('Desktop'))\Claude Editor\App\connect.py" --remove
+          $j = Get-Content "$env:LOCALAPPDATA\Packages\Claude_test\LocalCache\Roaming\Claude\claude_desktop_config.json" -Raw | ConvertFrom-Json
+          if ($j.mcpServers.'claude-editor' -or -not $j.mcpServers.other) { throw 'Not removed cleanly' }

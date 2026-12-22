@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Claude Editor</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <strong>Claude Editor</strong>
+  <select id="project" aria-label="Project"></select>
+  <button id="newproj">New project</button>
+  <select id="canvas" aria-label="Canvas shape">
+    <option value="1920x1080">16:9 wide</option><option value="1080x1920">9:16 vertical</option>
+    <option value="1080x1080">1:1 square</option><option value="1080x1350">4:5 portrait</option>
+  </select>
+  <span id="presence" role="status"></span>
+  <span class="grow"></span>
+  <span id="exportnote" role="status"></span>
+  <button id="cancel" hidden>Cancel</button>
+  <button id="openout">Open Output</button>
+  <button id="export" class="main">Export video</button>
+</header>
+<main>
+  <section id="left">
+    <nav role="tablist">
+      <button data-tab="Source" class="on">Source</button><button data-tab="References">References</button><button data-tab="Captions">Captions</button><button data-tab="Activity">Activity</button>
+    </nav>
+    <div id="panel"></div>
+  </section>
+  <section id="viewer">
+    <div id="stagewrap"><div id="stage"><div id="layers"></div><div id="cap"></div></div></div>
+    <div id="transport">
+      <button id="home" title="Go to start (Home)">Start</button>
+      <button id="play" class="main" title="Play or pause (Space)">Play</button>
+      <span id="time">0:00.00 / 0:00.00</span>
+    </div>
+  </section>
+  <section id="inspector"></section>
+</main>
+<div id="tools">
+  <button id="split" title="S">Split</button>
+  <button id="del" title="Delete">Delete</button>
+  <button id="ripple" title="Shift+Delete">Delete and close gap</button>
+  <button id="addcap" title="C">Add caption</button>
+  <i></i>
+  <button id="undo" title="Ctrl+Z">Undo mine</button>
+  <button id="redo" title="Ctrl+Y">Redo mine</button>
+  <button id="cundo" class="cl" title="Ctrl+Alt+Z">Undo Claude's</button>
+  <button id="credo" class="cl" title="Ctrl+Alt+Y">Redo Claude's</button>
+  <span class="grow"></span>
+  <label><input type="checkbox" id="snap" checked> Snap</label>
+  <button id="fit">Fit</button>
+  <input type="range" id="zoom" min="0" max="100" value="40" aria-label="Zoom">
+</div>
+<div id="timeline">
+  <div id="heads"></div>
+  <div id="scroll"><div id="content"><canvas id="ruler" height="26"></canvas><div id="tracks"></div><div id="playhead"></div><div id="snapline" hidden></div></div></div>
+</div>
+<div id="toast" role="alert"></div>
+<dialog id="dlg"><form method="dialog"></form></dialog>
+<script src="/app.js"></script>
+</body>
+</html>
